@@ -173,32 +173,61 @@ X_FRAME_OPTIONS = "DENY"
 # ---------------------------------------------------------------------------
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_LOGIN_METHODS = {"email"}
-ACCOUNT_SIGNUP_FIELDS = ["email*"]
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
+ACCOUNT_SIGNUP_FORM_CLASS = "apps.accounts.forms.TrustVaultSignupForm"
+ACCOUNT_LOGIN_BY_CODE_ENABLED = False
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_EMAIL_VERIFICATION = os.environ.get("ACCOUNT_EMAIL_VERIFICATION", "mandatory")
 ACCOUNT_PREVENT_ENUMERATION = True
 ACCOUNT_LOGOUT_ON_GET = False
+ACCOUNT_LOGIN_ON_PASSWORD_RESET = False
+ACCOUNT_SESSION_REMEMBER = False
+ACCOUNT_EMAIL_SUBJECT_PREFIX = "[TrustVault] "
 ACCOUNT_ADAPTER = "apps.accounts.adapters.TrustVaultAccountAdapter"
+
+# Authentication rate limiting (per-IP / per-action via Allauth)
+ACCOUNT_RATE_LIMITS = {
+    "login_failed": "5/5m",
+    "login": "10/5m",
+    "signup": "5/15m",
+    "reset_password": "5/15m",
+    "confirm_email": "5/15m",
+}
 
 # Prevent unsafe automatic account linking by email across OAuth providers.
 SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_STORE_TOKENS = False
+SOCIALACCOUNT_LOGIN_ON_GET = False
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = False
 SOCIALACCOUNT_ADAPTER = "apps.accounts.adapters.TrustVaultSocialAccountAdapter"
 
-SOCIALACCOUNT_PROVIDERS = {
-    "google": {
-        "APP": {
-            "client_id": os.environ.get("GOOGLE_OAUTH_CLIENT_ID", ""),
-            "secret": os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", ""),
-            "key": "",
-        },
-        "SCOPE": ["profile", "email"],
-        "AUTH_PARAMS": {"access_type": "online"},
-        "OAUTH_PKCE_ENABLED": True,
-    }
+_GOOGLE_CLIENT_ID = (
+    os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    or os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+)
+_GOOGLE_CLIENT_SECRET = (
+    os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    or os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
+)
+
+_GOOGLE_PROVIDER_CONFIG = {
+    "SCOPE": ["openid", "email", "profile"],
+    "AUTH_PARAMS": {"access_type": "online"},
+    "OAUTH_PKCE_ENABLED": True,
+    "VERIFIED_EMAIL": True,
 }
+if _GOOGLE_CLIENT_ID and _GOOGLE_CLIENT_SECRET:
+    _GOOGLE_PROVIDER_CONFIG["APP"] = {
+        "client_id": _GOOGLE_CLIENT_ID,
+        "secret": _GOOGLE_CLIENT_SECRET,
+        "key": "",
+    }
+
+SOCIALACCOUNT_PROVIDERS = {
+    "google": _GOOGLE_PROVIDER_CONFIG,
+}
+GOOGLE_OAUTH_CONFIGURED = bool(_GOOGLE_CLIENT_ID and _GOOGLE_CLIENT_SECRET)
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"

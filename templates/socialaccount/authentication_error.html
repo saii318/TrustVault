@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Google Sign-In Error{% endblock %}
+{% block header_title %}Authentication Error{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#EF4444]">Google Sign-In could not be completed</h2>
+  <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+    OAuth authentication was cancelled, denied, or failed state/configuration verification. No account changes were made.
+  </p>
+  <div class="mt-6 flex items-center gap-4 text-sm">
+    <a href="{% url 'account_login' %}" class="px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] font-medium">
+      Return to Sign in
+    </a>
+  </div>
+</div>
+{% endblock %}

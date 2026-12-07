@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Email Addresses{% endblock %}
+{% block header_title %}Email Address Management{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-6">
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <h2 class="text-base font-semibold text-[#F8FAFC]">Registered email addresses</h2>
+    {% if emailaddresses %}
+    <form method="post" action="{% url 'account_email' %}" class="mt-4 space-y-3">
+      {% csrf_token %}
+      {% for emailaddress in emailaddresses %}
+      <label class="flex items-center justify-between gap-3 rounded-lg bg-[#0B1120] border border-slate-800 px-4 py-3 text-sm cursor-pointer">
+        <span class="flex items-center gap-3">
+          <input type="radio" name="email" value="{{ emailaddress.email }}" {% if emailaddress.primary or emailaddresses|length == 1 %}checked{% endif %} class="accent-[#50E3B5]">
+          <span class="text-[#F8FAFC] font-medium">{{ emailaddress.email }}</span>
+        </span>
+        <span class="flex items-center gap-2 text-xs">
+          {% if emailaddress.verified %}
+          <span class="px-2 py-0.5 rounded bg-emerald-500/10 text-[#50E3B5] border border-[#50E3B5]/30">Verified</span>
+          {% else %}
+          <span class="px-2 py-0.5 rounded bg-amber-500/10 text-[#F59E0B] border border-[#F59E0B]/30">Unverified</span>
+          {% endif %}
+          {% if emailaddress.primary %}
+          <span class="px-2 py-0.5 rounded bg-[#162236] text-[#94A3B8] border border-slate-700">Primary</span>
+          {% endif %}
+        </span>
+      </label>
+      {% endfor %}
+      <div class="flex flex-wrap gap-2 pt-2 text-sm">
+        <button type="submit" name="action_primary" class="px-3.5 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] font-medium">Make primary</button>
+        <button type="submit" name="action_send" class="px-3.5 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-[#F8FAFC]">Resend verification</button>
+        <button type="submit" name="action_remove" class="px-3.5 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-[#EF4444]">Remove</button>
+      </div>
+    </form>
+    {% endif %}
+  </section>
+
+  {% if can_add_email %}
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <h2 class="text-base font-semibold text-[#F8FAFC]">Add email address</h2>
+    <form method="post" action="{% url 'account_email' %}" class="mt-4 space-y-4">
+      {% csrf_token %}
+      <div>
+        <label for="id_email" class="block text-sm font-medium text-[#94A3B8] mb-1.5">Email address</label>
+        <input id="id_email" type="email" name="email" required class="w-full rounded-lg bg-[#0B1120] border border-slate-700 px-3.5 py-2 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#50E3B5]">
+        {% if form.email.errors %}<p class="text-xs text-[#EF4444] mt-1">{{ form.email.errors|join:", " }}</p>{% endif %}
+      </div>
+      <div class="flex items-center gap-3">
+        <button type="submit" name="action_add" class="px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">Add email</button>
+        <a href="{% url 'accounts:settings' %}" class="text-sm text-[#94A3B8] hover:text-[#F8FAFC]">Back to settings</a>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

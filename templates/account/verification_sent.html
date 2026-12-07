@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Verification Sent{% endblock %}
+{% block header_title %}Verification Email Sent{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#F8FAFC]">Check your inbox</h2>
+  <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+    If your registration requires verification, we have sent a verification link to your email address. Follow the link to activate access to confidential documents.
+  </p>
+  <div class="mt-6 flex items-center justify-between text-sm">
+    <a href="{% url 'account_login' %}" class="text-[#50E3B5] hover:underline font-medium">Return to Sign in</a>
+    <a href="{% url 'account_email' %}" class="text-[#94A3B8] hover:text-[#F8FAFC]">Manage email</a>
+  </div>
+</div>
+{% endblock %}

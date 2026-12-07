@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Confirm Email{% endblock %}
+{% block header_title %}Confirm Email Address{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#F8FAFC]">Verify your email address</h2>
+  {% if confirmation %}
+  <p class="text-sm text-[#94A3B8] mt-2">
+    Confirm that <span class="text-[#F8FAFC] font-medium">{{ confirmation.email_address.email }}</span> belongs to your TrustVault account.
+  </p>
+  <form method="post" action="{% url 'account_confirm_email' confirmation.key %}" class="mt-6">
+    {% csrf_token %}
+    <button type="submit" class="w-full px-4 py-2.5 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">
+      Verify email address
+    </button>
+  </form>
+  {% else %}
+  <p class="text-sm text-[#EF4444] mt-2">
+    This email verification link is invalid or has expired. Request a new verification email from your account settings or sign-in page.
+  </p>
+  <div class="mt-5">
+    <a href="{% url 'account_login' %}" class="text-sm text-[#50E3B5] hover:underline">Return to Sign in</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

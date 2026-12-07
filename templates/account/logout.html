@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Sign out{% endblock %}
+{% block header_title %}Sign out{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#F8FAFC]">End your secure session?</h2>
+  <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+    Your current authenticated session will be terminated and you will need to sign in again to access confidential documents or audit records.
+  </p>
+
+  <form method="post" action="{% url 'account_logout' %}" hx-boost="false" class="mt-6 space-y-3">
+    {% csrf_token %}
+    {% if redirect_field_value %}
+    <input type="hidden" name="{{ redirect_field_name }}" value="{{ redirect_field_value }}">
+    {% endif %}
+    <button
+      type="submit"
+      class="w-full px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/40 text-[#EF4444] text-sm font-medium hover:bg-red-500/20 transition-colors"
+    >
+      Sign out securely
+    </button>
+    <a
+      href="{% url 'core:home' %}"
+      class="block w-full text-center px-4 py-2.5 rounded-lg bg-[#0B1120] border border-slate-700 text-[#F8FAFC] text-sm font-medium hover:border-[#50E3B5]/40 transition-colors"
+    >
+      Cancel and return
+    </a>
+  </form>
+</div>
+{% endblock %}

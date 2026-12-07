@@ -1,4 +1,4 @@
-﻿"""Security response headers and account lockdown enforcement middleware."""
+"""Security response headers and account lockdown enforcement middleware."""
 from django.contrib.auth import logout
 from django.shortcuts import redirect
 
@@ -27,7 +27,7 @@ class SecurityHeadersMiddleware:
             "connect-src 'self'; "
             "frame-ancestors 'none'; "
             "base-uri 'self'; "
-            "form-action 'self';",
+            "form-action 'self' https://accounts.google.com;",
         )
         return response
 

@@ -199,6 +199,47 @@ def test_postgres_audit_privileges_and_immutability():
     ok, errors = verify_audit_chain()
     assert ok is True, errors
 
+
+@pytest.mark.postgres
+@pytest.mark.skipif(not RUN_PG_TESTS, reason=PG_SKIP_REASON)
+@pytest.mark.django_db
+def test_postgres_auth_lifecycle_audit_chain():
+    """Verify registration, verification, login, and logout emit 1 audit event each on PostgreSQL."""
+    import re
+    from allauth.account.models import EmailAddress
+    from django.core import mail
+
+    _assert_isolated_pg_test_db(connection.settings_dict["NAME"])
+    client = Client()
+    mail.outbox.clear()
+
+    client.post(
+        "/accounts/signup/",
+        {
+            "full_name": "PG Auth User",
+            "email": "pgauth@trustvault.io",
+            "password1": "ZeroTrust#Pass2026!",
+            "password2": "ZeroTrust#Pass2026!",
+        },
+    )
+    user = get_user_model().objects.get(email="pgauth@trustvault.io")
+    assert AuditEvent.objects.filter(actor=user, action="auth.registered").count() == 1
+
+    match = re.search(r"(/accounts/confirm-email/[^\s]+)", mail.outbox[-1].body)
+    assert match
+    client.post(match.group(1))
+    assert EmailAddress.objects.get(user=user).verified is True
+    assert AuditEvent.objects.filter(actor=user, action="auth.email_verified").count() == 1
+
+    client.post("/accounts/login/", {"login": "pgauth@trustvault.io", "password": "ZeroTrust#Pass2026!"})
+    assert AuditEvent.objects.filter(actor=user, action="auth.login_success").count() == 1
+
+    client.post("/accounts/logout/")
+    assert AuditEvent.objects.filter(actor=user, action="auth.logout").count() == 1
+
+    ok, errors = verify_audit_chain()
+    assert ok is True, errors
+
     with connection.cursor() as cur:
         with pytest.raises(Exception):
             cur.execute("UPDATE audit_auditevent SET action = 'tampered' WHERE id = %s;", [str(ev1.id)])
@@ -306,6 +347,47 @@ def test_postgres_document_audit_counts_access_control_and_user_deletion():
     collector.collect([outsider])
     assert AuditEvent not in collector.data
     assert not any(model is AuditEvent for model, _ in collector.field_updates.keys())
+
+    ok, errors = verify_audit_chain()
+    assert ok is True, errors
+
+
+@pytest.mark.postgres
+@pytest.mark.skipif(not RUN_PG_TESTS, reason=PG_SKIP_REASON)
+@pytest.mark.django_db
+def test_postgres_auth_lifecycle_audit_chain():
+    """Verify registration, verification, login, and logout emit 1 audit event each on PostgreSQL."""
+    import re
+    from allauth.account.models import EmailAddress
+    from django.core import mail
+
+    _assert_isolated_pg_test_db(connection.settings_dict["NAME"])
+    client = Client()
+    mail.outbox.clear()
+
+    client.post(
+        "/accounts/signup/",
+        {
+            "full_name": "PG Auth User",
+            "email": "pgauth@trustvault.io",
+            "password1": "ZeroTrust#Pass2026!",
+            "password2": "ZeroTrust#Pass2026!",
+        },
+    )
+    user = get_user_model().objects.get(email="pgauth@trustvault.io")
+    assert AuditEvent.objects.filter(actor=user, action="auth.registered").count() == 1
+
+    match = re.search(r"(/accounts/confirm-email/[^\s]+)", mail.outbox[-1].body)
+    assert match
+    client.post(match.group(1))
+    assert EmailAddress.objects.get(user=user).verified is True
+    assert AuditEvent.objects.filter(actor=user, action="auth.email_verified").count() == 1
+
+    client.post("/accounts/login/", {"login": "pgauth@trustvault.io", "password": "ZeroTrust#Pass2026!"})
+    assert AuditEvent.objects.filter(actor=user, action="auth.login_success").count() == 1
+
+    client.post("/accounts/logout/")
+    assert AuditEvent.objects.filter(actor=user, action="auth.logout").count() == 1
 
     ok, errors = verify_audit_chain()
     assert ok is True, errors

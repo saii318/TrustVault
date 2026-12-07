@@ -1,4 +1,4 @@
-﻿"""Server-side document authorization policies (fail-closed)."""
+"""Server-side document authorization policies (fail-closed)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,9 +28,21 @@ def is_owner(actor, document: Document) -> bool:
     return bool(actor and actor.is_authenticated and document.owner_id == actor.id)
 
 
-def can_manage_document(actor, document: Document) -> AuthorizationDecision:
+def _check_actor_eligible(actor) -> AuthorizationDecision | None:
     if not actor or not getattr(actor, "is_authenticated", False):
         return deny("Authentication required.", "AUTH_REQUIRED")
+    if not getattr(actor, "is_active", True) or getattr(actor, "is_locked_down", False):
+        return deny("Account is inactive or locked down.", "ACCOUNT_INACTIVE")
+    if hasattr(actor, "emailaddress_set") and actor.emailaddress_set.exists():
+        if not actor.emailaddress_set.filter(verified=True).exists():
+            return deny("Email verification is required.", "EMAIL_UNVERIFIED")
+    return None
+
+
+def can_manage_document(actor, document: Document) -> AuthorizationDecision:
+    blocked = _check_actor_eligible(actor)
+    if blocked is not None:
+        return blocked
     if is_owner(actor, document):
         return allow("Owner access.", "OWNER")
     if getattr(actor, "is_staff", False) or getattr(actor, "is_superuser", False):
@@ -39,8 +51,9 @@ def can_manage_document(actor, document: Document) -> AuthorizationDecision:
 
 
 def can_view_document(actor, document: Document) -> AuthorizationDecision:
-    if not actor or not getattr(actor, "is_authenticated", False):
-        return deny("Authentication required.", "AUTH_REQUIRED")
+    blocked = _check_actor_eligible(actor)
+    if blocked is not None:
+        return blocked
     if not document.is_active:
         return deny("Document is unavailable.", "DOCUMENT_INACTIVE")
     if is_owner(actor, document):
