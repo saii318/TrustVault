@@ -1,0 +1,33 @@
+﻿{% extends "base.html" %}
+{% block title %}Threat Monitor{% endblock %}
+{% block header_title %}{{ page_title }}{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <h2 class="text-base font-semibold text-[#F8FAFC]">Threat Monitor</h2>
+    <p class="text-sm text-[#94A3B8] mt-1">Recent denied/failed security-sensitive events.</p>
+    <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+      {% for row in by_day %}
+      <div class="rounded-lg bg-[#0B1120] border border-slate-800 p-2 text-center">
+        <div class="text-[10px] text-[#94A3B8]">{{ row.day|date:"m-d" }}</div>
+        <div class="text-lg font-semibold text-[#F59E0B]">{{ row.count }}</div>
+      </div>
+      {% empty %}
+      <p class="text-sm text-[#94A3B8]">No denied events in last 14 days.</p>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6 overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead class="text-left text-[#94A3B8] border-b border-slate-800"><tr><th class="py-2 pr-3">Time</th><th class="py-2 pr-3">Actor</th><th class="py-2 pr-3">Action</th><th class="py-2 pr-3">Target</th><th class="py-2">IP</th></tr></thead>
+      <tbody>
+      {% for e in events %}
+      <tr class="border-b border-slate-800/70"><td class="py-2 pr-3 text-[#94A3B8]">{{ e.created_at|date:"Y-m-d H:i:s" }}</td><td class="py-2 pr-3">{{ e.actor_email|default:"-" }}</td><td class="py-2 pr-3 text-[#F59E0B]">{{ e.action }}</td><td class="py-2 pr-3 text-[#94A3B8]">{{ e.target_type }} {{ e.target_id }}</td><td class="py-2 text-[#94A3B8]">{{ e.ip_address|default:"-" }}</td></tr>
+      {% empty %}
+      <tr><td class="py-3 text-[#94A3B8]" colspan="5">No threat events.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

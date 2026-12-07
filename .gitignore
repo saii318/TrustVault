@@ -1,0 +1,41 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node & frontend build artifacts
+node_modules/
+npm-debug.log*
+
+# Local databases & private document storage
+*.sqlite3
+db.sqlite3
+private_storage/
+media/
+staticfiles/
+
+# Certificates, keys, and credentials
+*.pem
+*.key
+*.crt
+*.p12
+*credentials*.json
+*secret*.json
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

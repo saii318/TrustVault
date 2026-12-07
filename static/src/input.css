@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+@source "../../templates/**/*.html";
+@source "../../apps/**/*.py";
+
+@theme {
+  --color-vault-navy: #0B1120;
+  --color-vault-graphite: #111827;
+  --color-vault-surface: #162236;
+  --color-vault-emerald: #50E3B5;
+  --color-vault-text: #F8FAFC;
+  --color-vault-muted: #94A3B8;
+  --color-vault-warning: #F59E0B;
+  --color-vault-danger: #EF4444;
+}
+
+@layer base {
+  html {
+    background-color: #0B1120;
+    color: #F8FAFC;
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: #0B1120;
+    color: #F8FAFC;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  [x-cloak] {
+    display: none !important;
+  }
+}

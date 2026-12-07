@@ -1,0 +1,83 @@
+﻿{% extends "base.html" %}
+{% block title %}{{ document.title }}{% endblock %}
+{% block header_title %}Document Security Passport{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+      <div>
+        <p class="text-xs uppercase tracking-wider text-[#94A3B8]">Confidential document</p>
+        <h2 class="text-xl font-semibold text-[#F8FAFC] mt-1">{{ document.title }}</h2>
+        <p class="text-sm text-[#94A3B8] mt-2">{{ document.original_filename }} · {{ document.size_bytes }} bytes · {{ document.page_count }} page(s)</p>
+      </div>
+      <div class="text-sm">
+        <p class="text-[#94A3B8]">Classification</p>
+        <p class="text-[#F8FAFC] font-medium">{{ document.get_classification_display }}</p>
+      </div>
+    </div>
+    <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+      <div class="rounded-lg bg-[#0B1120] border border-slate-800 p-3"><p class="text-[#94A3B8]">SHA-256 integrity hash</p><p class="text-[#F8FAFC] break-all mt-1 font-mono">{{ document.sha256_hash|default:"(pending)" }}</p></div>
+      <div class="rounded-lg bg-[#0B1120] border border-slate-800 p-3"><p class="text-[#94A3B8]">Owner</p><p class="text-[#F8FAFC] mt-1">{{ document.owner.email }}</p><p class="text-[#94A3B8] mt-2">Created {{ document.created_at|date:"Y-m-d H:i:s" }} UTC</p></div>
+    </div>
+  </section>
+
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-base font-semibold text-[#F8FAFC]">Server-rendered watermarked preview</h3>
+      <span class="text-xs text-[#94A3B8]">Original file is never served to view-only users</span>
+    </div>
+    {% if document.page_count > 0 %}
+      <div class="space-y-4">
+        {% for page_num in page_range %}
+          <div class="border border-slate-800 rounded-lg overflow-hidden bg-[#0B1120]">
+            <div class="px-3 py-2 text-xs text-[#94A3B8] border-b border-slate-800">Page {{ page_num }}</div>
+            <img src="{% url 'documents:page' document.pk page_num %}" alt="Watermarked page {{ page_num }}" class="w-full h-auto block" loading="lazy">
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-sm text-[#94A3B8]">Preview unavailable (page count unknown). The file is still stored privately and access-controlled.</p>
+    {% endif %}
+  </section>
+
+  {% if can_manage %}
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Share / Time-limited access (owner/admin only)</h3>
+    <form method="post" action="{% url 'documents:grant_create' document.pk %}" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+      {% csrf_token %}
+      <div><label class="block text-sm text-[#94A3B8] mb-1">Recipient email</label>{{ grant_form.grantee_email }}</div>
+      <div><label class="block text-sm text-[#94A3B8] mb-1">Expires at (optional)</label>{{ grant_form.expires_at }}</div>
+      <div><button class="px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">Grant view-only access</button></div>
+    </form>
+    <div class="mt-5 overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="text-left text-[#94A3B8] border-b border-slate-800"><tr><th class="py-2 pr-3">Recipient</th><th class="py-2 pr-3">Status</th><th class="py-2 pr-3">Expires</th><th class="py-2 pr-3">Granted</th><th class="py-2">Action</th></tr></thead>
+        <tbody>
+          {% for g in grants %}
+          <tr class="border-b border-slate-800/70">
+            <td class="py-2 pr-3 text-[#F8FAFC]">{{ g.grantee_email }}</td>
+            <td class="py-2 pr-3"><span class="text-xs px-2 py-0.5 rounded {% if g.status == 'active' %}bg-emerald-500/10 text-[#50E3B5]{% elif g.status == 'revoked' %}bg-red-500/10 text-[#EF4444]{% else %}bg-amber-500/10 text-[#F59E0B]{% endif %}">{{ g.status }}</span></td>
+            <td class="py-2 pr-3 text-[#94A3B8]">{% if g.expires_at %}{{ g.expires_at|date:"Y-m-d H:i" }} UTC{% else %}No expiry{% endif %}</td>
+            <td class="py-2 pr-3 text-[#94A3B8]">{{ g.created_at|date:"Y-m-d H:i" }}</td>
+            <td class="py-2">
+              {% if not g.revoked_at %}
+              <form method="post" action="{% url 'documents:grant_revoke' document.pk g.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="reason" value="Revoked by owner/admin">
+                <button class="text-xs px-2 py-1 rounded border border-red-500/40 text-[#EF4444] hover:bg-red-500/10">Revoke now</button>
+              </form>
+              {% else %}
+              <span class="text-xs text-[#94A3B8]">Revoked</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td class="py-3 text-[#94A3B8]" colspan="5">No grants yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

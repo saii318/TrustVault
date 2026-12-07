@@ -1,0 +1,13 @@
+﻿{% extends "base.html" %}
+{% block title %}Emergency Lockdown{% endblock %}
+{% block header_title %}Emergency Lockdown{% endblock %}
+{% block content %}
+<div class="max-w-xl rounded-xl bg-[#111827] border border-red-900/40 p-6">
+  <h2 class="text-lg font-semibold text-[#F8FAFC]">Emergency Lockdown</h2>
+  <p class="text-sm text-[#94A3B8] mt-2">This immediately disables your account access until an administrator restores it. Use only if you suspect compromise.</p>
+  <form method="post" class="mt-5">
+    {% csrf_token %}
+    <button class="px-4 py-2 rounded-lg border border-red-500/40 text-[#EF4444] hover:bg-red-500/10">Enable lockdown now</button>
+  </form>
+</div>
+{% endblock %}

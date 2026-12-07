@@ -1,0 +1,21 @@
+{
+  "name": "trustvault-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TrustVault Tailwind CSS v4 and locally bundled frontend assets",
+  "scripts": {
+    "build:css": "tailwindcss -i ./static/src/input.css -o ./static/css/app.css --minify",
+    "watch:css": "tailwindcss -i ./static/src/input.css -o ./static/css/app.css --watch",
+    "vendor:sync": "node -e \"const fs=require('fs'),p=require('path');fs.mkdirSync('static/vendor',{recursive:true});fs.copyFileSync('node_modules/htmx.org/dist/htmx.min.js','static/vendor/htmx.min.js');fs.copyFileSync('node_modules/@alpinejs/csp/dist/cdn.min.js','static/vendor/alpine.min.js');fs.copyFileSync('node_modules/chart.js/dist/chart.umd.min.js','static/vendor/chart.umd.min.js');console.log('Synced vendor assets to static/vendor/');\"",
+    "build": "npm run vendor:sync && npm run build:css"
+  },
+  "dependencies": {
+    "@alpinejs/csp": "^3.17.6",
+    "chart.js": "^4.4.9",
+    "htmx.org": "^2.0.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

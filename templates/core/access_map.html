@@ -1,0 +1,23 @@
+﻿{% extends "base.html" %}
+{% block title %}Access Map{% endblock %}
+{% block header_title %}{{ page_title }}{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <h2 class="text-base font-semibold text-[#F8FAFC]">Live Access Map</h2>
+    <p class="text-sm text-[#94A3B8] mt-1">Recent access activity for documents you own (event log view).</p>
+  </section>
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6 overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead class="text-left text-[#94A3B8] border-b border-slate-800"><tr><th class="py-2 pr-3">Time</th><th class="py-2 pr-3">Actor</th><th class="py-2 pr-3">Action</th><th class="py-2 pr-3">Document</th><th class="py-2">Outcome</th></tr></thead>
+      <tbody>
+      {% for e in events %}
+      <tr class="border-b border-slate-800/70"><td class="py-2 pr-3 text-[#94A3B8]">{{ e.created_at|date:"Y-m-d H:i:s" }}</td><td class="py-2 pr-3">{{ e.actor_email|default:"-" }}</td><td class="py-2 pr-3">{{ e.action }}</td><td class="py-2 pr-3 font-mono text-xs text-[#94A3B8]">{{ e.target_id }}</td><td class="py-2">{{ e.outcome }}</td></tr>
+      {% empty %}
+      <tr><td class="py-3 text-[#94A3B8]" colspan="5">No access events yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

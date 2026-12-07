@@ -1,0 +1,84 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-[#0B1120] text-[#F8FAFC]">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}TrustVault{% endblock %} - TrustVault</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  <script src="{% static 'js/app.js' %}" defer></script>
+  <script src="{% static 'vendor/alpine.min.js' %}" defer></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="h-full bg-[#0B1120] text-[#F8FAFC] antialiased selection:bg-[#50E3B5]/20 selection:text-[#50E3B5]" x-data="vaultLayout">
+  <div class="min-h-screen flex bg-[#0B1120]">
+    <div x-show="sidebarOpen" x-cloak x-transition.opacity @click="close" class="fixed inset-0 z-30 bg-[#0B1120]/80 backdrop-blur-xs lg:hidden" aria-hidden="true"></div>
+    <aside :class="sidebarClass" class="fixed inset-y-0 left-0 z-40 w-68 flex flex-col bg-[#111827] border-r border-slate-800/90 transition-transform duration-200 ease-out lg:static lg:translate-x-0" aria-label="Primary Navigation">
+      <div class="flex items-center justify-between h-16 px-5 border-b border-slate-800/90">
+        <a href="{% url 'core:home' %}" class="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#50E3B5] rounded-md">
+          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5]">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 4.97-3.05 9.35-7 10.95C8.05 20.35 5 15.97 5 11V6l7-3z" /><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 12.25L11.25 14l3.5-3.75" /></svg>
+          </span>
+          <div><span class="block text-sm font-semibold tracking-tight text-[#F8FAFC]">TrustVault</span><span class="block text-[11px] font-medium tracking-wide uppercase text-[#50E3B5]">Zero-Trust Vault</span></div>
+        </a>
+        <button type="button" @click="close" class="lg:hidden rounded-md p-1.5 text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#162236]" aria-label="Close navigation"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>
+      </div>
+      <nav class="flex-1 overflow-y-auto px-3 py-5 space-y-6">
+        <div>
+          <p class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">Workspace</p>
+          <ul class="space-y-1">
+            <li><a href="{% url 'core:home' %}" class="flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium bg-[#162236] text-[#F8FAFC] border border-slate-700/70"><span>Dashboard</span></a></li>
+            <li><a href="{% url 'documents:vault' %}" class="flex items-center justify-between px-3 py-2 rounded-lg text-sm text-[#F8FAFC] hover:bg-[#162236]"><span>Confidential Vault</span></a></li>
+            <li><a href="{% url 'core:threat_monitor' %}" class="flex items-center justify-between px-3 py-2 rounded-lg text-sm text-[#F8FAFC] hover:bg-[#162236]"><span>Threat Monitor</span></a></li>
+            <li><a href="{% url 'core:access_map' %}" class="flex items-center justify-between px-3 py-2 rounded-lg text-sm text-[#F8FAFC] hover:bg-[#162236]"><span>Live Access Map</span></a></li>
+            {% if request.user.is_staff or request.user.is_superuser %}
+            <li><a href="{% url 'audit:ledger' %}" class="flex items-center justify-between px-3 py-2 rounded-lg text-sm text-[#F8FAFC] hover:bg-[#162236]"><span>Trust Ledger</span></a></li>
+            {% endif %}
+            <li><a href="{% url 'core:emergency_lockdown' %}" class="flex items-center justify-between px-3 py-2 rounded-lg text-sm text-[#EF4444] hover:bg-[#162236]"><span>Emergency Lockdown</span></a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">Account</p>
+          <ul class="space-y-1 text-sm">
+            {% if request.user.is_authenticated %}
+            <li class="px-3 py-2 text-[#94A3B8] break-all">{{ request.user.email }}</li>
+            <li><a href="{% url 'account_logout' %}" class="block px-3 py-2 rounded-lg text-[#F8FAFC] hover:bg-[#162236]">Sign out</a></li>
+            {% else %}
+            <li><a href="{% url 'account_login' %}" class="block px-3 py-2 rounded-lg text-[#F8FAFC] hover:bg-[#162236]">Sign in</a></li>
+            <li><a href="{% url 'account_signup' %}" class="block px-3 py-2 rounded-lg text-[#F8FAFC] hover:bg-[#162236]">Create account</a></li>
+            {% endif %}
+          </ul>
+        </div>
+      </nav>
+      <div class="p-4 border-t border-slate-800/90 bg-[#0B1120]/60">
+        <p class="text-xs font-medium text-[#F8FAFC]">Every Access Verified.</p>
+        <p class="text-xs text-[#94A3B8]">Every Action Accounted For.</p>
+      </div>
+    </aside>
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 bg-[#111827]/90 border-b border-slate-800/90">
+        <div class="flex items-center gap-3">
+          <button type="button" @click="open" class="lg:hidden rounded-md p-2 text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#162236]" aria-label="Open navigation"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg></button>
+          <h1 class="text-sm sm:text-base font-semibold text-[#F8FAFC]">{% block header_title %}TrustVault{% endblock %}</h1>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-[#162236] border border-[#50E3B5]/30 text-[#50E3B5]"><span class="h-1.5 w-1.5 rounded-full bg-[#50E3B5]" aria-hidden="true"></span>Secure Session</span>
+        </div>
+      </header>
+      <main class="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full mx-auto">
+        {% if messages %}
+        <div class="space-y-2 mb-6">
+          {% for message in messages %}
+          <div class="rounded-lg border px-4 py-3 text-sm {% if message.tags == 'error' %}bg-red-500/10 border-red-500/30 text-red-200{% elif message.tags == 'success' %}bg-emerald-500/10 border-emerald-500/30 text-emerald-100{% else %}bg-slate-800/60 border-slate-700 text-[#F8FAFC]{% endif %}">{{ message }}</div>
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

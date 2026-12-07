@@ -1,0 +1,47 @@
+﻿{% extends "base.html" %}
+{% block title %}Vault{% endblock %}
+{% block header_title %}Confidential Vault{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <h2 class="text-base font-semibold text-[#F8FAFC] mb-4">Upload confidential PDF</h2>
+    <form method="post" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {% csrf_token %}
+      <div><label class="block text-sm text-[#94A3B8] mb-1">Title</label>{{ form.title }}</div>
+      <div><label class="block text-sm text-[#94A3B8] mb-1">Classification</label>{{ form.classification }}</div>
+      <div class="md:col-span-2"><label class="block text-sm text-[#94A3B8] mb-1">PDF file</label>{{ form.file }}{% if form.file.errors %}<p class="text-xs text-[#EF4444] mt-1">{{ form.file.errors|join:", " }}</p>{% endif %}</div>
+      <div class="md:col-span-2"><button class="px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium hover:bg-[#1b2b43]">Upload securely</button></div>
+    </form>
+    <p class="mt-3 text-xs text-[#94A3B8]">Original files are stored in private storage and never exposed via public media URLs. Previews are watermarked server-side.</p>
+  </section>
+
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">My documents</h3>
+      <div class="space-y-3">
+        {% for d in owned_documents %}
+        <a href="{% url 'documents:detail' d.pk %}" class="block rounded-lg border border-slate-800 bg-[#0B1120]/40 p-4 hover:border-slate-700">
+          <div class="flex items-center justify-between gap-3"><p class="font-medium text-[#F8FAFC]">{{ d.title }}</p><span class="text-[10px] px-2 py-0.5 rounded border border-slate-700 text-[#94A3B8]">{{ d.get_classification_display }}</span></div>
+          <p class="mt-1 text-xs text-[#94A3B8]">{{ d.original_filename }} · {{ d.created_at|date:"Y-m-d H:i" }} UTC · SHA-256 {{ d.sha256_hash|slice:":12" }}…</p>
+        </a>
+        {% empty %}
+        <p class="text-sm text-[#94A3B8]">No documents uploaded yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Shared with me</h3>
+      <div class="space-y-3">
+        {% for d in shared_documents %}
+        <a href="{% url 'documents:detail' d.pk %}" class="block rounded-lg border border-slate-800 bg-[#0B1120]/40 p-4 hover:border-slate-700">
+          <div class="flex items-center justify-between gap-3"><p class="font-medium text-[#F8FAFC]">{{ d.title }}</p><span class="text-[10px] px-2 py-0.5 rounded border border-[#50E3B5]/30 text-[#50E3B5]">View only</span></div>
+          <p class="mt-1 text-xs text-[#94A3B8]">Owner: {{ d.owner.email }} · {{ d.created_at|date:"Y-m-d H:i" }} UTC</p>
+        </a>
+        {% empty %}
+        <p class="text-sm text-[#94A3B8]">No active shares.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

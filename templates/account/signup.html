@@ -1,0 +1,17 @@
+﻿{% extends "base.html" %}
+{% block title %}Sign up{% endblock %}
+{% block header_title %}Create account{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6">
+  <h2 class="text-lg font-semibold text-[#F8FAFC]">Create TrustVault account</h2>
+  <form method="post" action="{% url 'account_signup' %}" class="mt-5 space-y-4">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="text-sm text-[#EF4444]">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}
+      <div><label class="block text-sm text-[#94A3B8] mb-1">{{ field.label }}</label>{{ field }}{% if field.errors %}<p class="text-xs text-[#EF4444] mt-1">{{ field.errors|join:", " }}</p>{% endif %}</div>
+    {% endfor %}
+    <button class="w-full px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">Create account</button>
+  </form>
+  <p class="mt-4 text-sm text-[#94A3B8]">Already have access? <a class="text-[#50E3B5] hover:underline" href="{% url 'account_login' %}">Sign in</a></p>
+</div>
+{% endblock %}

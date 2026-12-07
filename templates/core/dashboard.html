@@ -1,0 +1,39 @@
+﻿{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block header_title %}{{ page_title }}{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5"><p class="text-xs text-[#94A3B8] uppercase tracking-wider">Owned Documents</p><p class="mt-2 text-2xl font-semibold text-[#F8FAFC]">{{ owned_count }}</p></div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5"><p class="text-xs text-[#94A3B8] uppercase tracking-wider">Active Grants</p><p class="mt-2 text-2xl font-semibold text-[#50E3B5]">{{ active_grant_count }}</p></div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5"><p class="text-xs text-[#94A3B8] uppercase tracking-wider">Shared With Me</p><p class="mt-2 text-2xl font-semibold text-[#F8FAFC]">{{ shared_with_me_count }}</p></div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5"><p class="text-xs text-[#94A3B8] uppercase tracking-wider">Denied (7d)</p><p class="mt-2 text-2xl font-semibold text-[#F59E0B]">{{ denied_count_7d }}</p></div>
+  </section>
+
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-base font-semibold text-[#F8FAFC]">Recent Security Activity</h2>
+      <a href="{% url 'documents:vault' %}" class="text-sm text-[#50E3B5] hover:underline">Open Vault</a>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="text-left text-[#94A3B8] border-b border-slate-800">
+          <tr><th class="py-2 pr-4">Time (UTC)</th><th class="py-2 pr-4">Action</th><th class="py-2 pr-4">Target</th><th class="py-2">Outcome</th></tr>
+        </thead>
+        <tbody class="text-[#F8FAFC]">
+          {% for e in recent_events %}
+          <tr class="border-b border-slate-800/70">
+            <td class="py-2 pr-4 text-[#94A3B8]">{{ e.created_at|date:"Y-m-d H:i:s" }}</td>
+            <td class="py-2 pr-4">{{ e.action }}</td>
+            <td class="py-2 pr-4 text-[#94A3B8]">{{ e.target_type }} {{ e.target_id }}</td>
+            <td class="py-2"><span class="px-2 py-0.5 rounded text-xs {% if e.outcome == 'success' %}bg-emerald-500/10 text-[#50E3B5]{% elif e.outcome == 'denied' %}bg-amber-500/10 text-[#F59E0B]{% else %}bg-red-500/10 text-[#EF4444]{% endif %}">{{ e.outcome }}</span></td>
+          </tr>
+          {% empty %}
+          <tr><td class="py-3 text-[#94A3B8]" colspan="4">No activity yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

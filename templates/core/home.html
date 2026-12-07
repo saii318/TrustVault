@@ -1,0 +1,44 @@
+﻿{% extends "base.html" %}
+{% block title %}Foundation{% endblock %}
+{% block header_title %}{{ page_title }}{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="space-y-2 max-w-2xl">
+        <p class="text-xs font-semibold uppercase tracking-wider text-[#50E3B5]">{{ phase_label }}</p>
+        <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#F8FAFC]">Zero-Trust Confidential Document Sharing</h2>
+        <p class="text-sm sm:text-base text-[#94A3B8] leading-relaxed">Every Access Verified. Every Action Accounted For. TrustVault protects confidential PDFs with server-side authorization, private storage, watermarked previews, immediate revocation, and a tamper-evident audit trail.</p>
+        <div class="pt-2 flex gap-3">
+          <a href="{% url 'account_login' %}" class="px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">Sign in</a>
+          <a href="{% url 'account_signup' %}" class="px-4 py-2 rounded-lg border border-slate-700 text-[#F8FAFC] text-sm font-medium">Create account</a>
+        </div>
+      </div>
+      <div class="shrink-0 rounded-lg bg-[#162236] border border-slate-700/80 px-4 py-3">
+        <p class="text-xs uppercase tracking-wider text-[#94A3B8]">Security Posture</p>
+        <p class="mt-1 text-sm font-semibold text-[#50E3B5]">Fail-Closed Access Control</p>
+        <p class="mt-0.5 text-xs text-[#94A3B8]">Server-side enforcement</p>
+      </div>
+    </div>
+  </section>
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Implemented protections</h3>
+      <ul class="space-y-3 text-sm text-[#94A3B8]">
+        <li>Private PDF storage (no public media URL exposure) with SHA-256 integrity hash.</li>
+        <li>Server-side access grants, owner/admin-only sharing, and immediate revocation.</li>
+        <li>Watermarked server-rendered page previews for view-only access.</li>
+        <li>Append-only audit events with SHA-256 hash-chain verification.</li>
+      </ul>
+    </div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Operational notes</h3>
+      <ul class="space-y-3 text-sm text-[#94A3B8]">
+        <li>Use PostgreSQL roles for least-privilege runtime access.</li>
+        <li>Apply migrations before using vault/audit features.</li>
+        <li>Production hardening should enforce DB-level immutability triggers for the audit table.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+{% endblock %}
