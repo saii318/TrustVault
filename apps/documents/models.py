@@ -1,11 +1,24 @@
-﻿"""Confidential document models."""
+"""Confidential document models."""
+import os
 import uuid
 
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from apps.documents.storage import private_storage
+from apps.documents.storage import generate_storage_key, private_storage
+
+
+def document_upload_to(instance, filename: str) -> str:
+    """Assign a randomized UUID storage key; never trust client filenames."""
+    if getattr(instance, "storage_key", ""):
+        return instance.storage_key
+    _, ext = os.path.splitext(filename or "")
+    if ext.lower() not in {".pdf", ".png", ".jpg", ".jpeg"}:
+        ext = ".bin"
+    key = generate_storage_key(ext)
+    instance.storage_key = key
+    return key
 
 
 class Document(models.Model):
@@ -21,18 +34,30 @@ class Document(models.Model):
         related_name="owned_documents",
     )
     title = models.CharField(max_length=255)
+    description = models.TextField(blank=True, default="")
     classification = models.CharField(
         max_length=32,
         choices=Classification.choices,
         default=Classification.CONFIDENTIAL,
     )
     original_filename = models.CharField(max_length=255)
-    file = models.FileField(upload_to="documents/%Y/%m/", storage=private_storage)
+    storage_key = models.CharField(max_length=255, unique=True, null=True, blank=True, default=None)
+    file = models.FileField(upload_to=document_upload_to, storage=private_storage)
     mime_type = models.CharField(max_length=127, default="application/pdf")
     size_bytes = models.BigIntegerField(default=0)
     sha256_hash = models.CharField(max_length=64, db_index=True)
     page_count = models.PositiveIntegerField(default=0)
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    last_integrity_ok = models.BooleanField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="documents_deleted",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -44,6 +69,10 @@ class Document(models.Model):
             models.Index(fields=["sha256_hash"]),
         ]
 
+    @property
+    def is_deleted(self) -> bool:
+        return self.deleted_at is not None or not self.is_active
+
     def __str__(self) -> str:
         return f"{self.title} ({self.pk})"
 
@@ -51,6 +80,7 @@ class Document(models.Model):
 class AccessGrant(models.Model):
     class Permission(models.TextChoices):
         VIEW_ONLY = "view_only", "View only"
+        DOWNLOAD = "download", "View & Download"
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
@@ -122,11 +152,11 @@ class AccessGrant(models.Model):
 
     @property
     def is_expired(self) -> bool:
-        return bool(self.expires_at and self.expires_at <= timezone.now())
+        return self.expires_at is not None and self.expires_at <= timezone.now()
 
     @property
     def is_effective(self) -> bool:
-        return (not self.is_revoked) and (not self.is_expired)
+        return not self.is_revoked and not self.is_expired
 
     @property
     def status(self) -> str:
@@ -137,4 +167,4 @@ class AccessGrant(models.Model):
         return self.Status.ACTIVE
 
     def __str__(self) -> str:
-        return f"{self.grantee_email} -> {self.document_id} ({self.status})"
+        return f"{self.document_id} -> {self.grantee_email} ({self.status})"

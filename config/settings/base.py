@@ -276,5 +276,14 @@ STORAGES = {
 
 # Private documents are NEVER exposed via MEDIA_URL.
 PRIVATE_STORAGE_ROOT = BASE_DIR / "private_storage"
+MAX_DOCUMENT_UPLOAD_BYTES = int(os.environ.get("MAX_DOCUMENT_UPLOAD_BYTES", str(20 * 1024 * 1024)))
+DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_DOCUMENT_UPLOAD_BYTES
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+
+# Production S3-Compatible Private Storage (when USE_S3_PRIVATE_STORAGE=True)
+USE_S3_PRIVATE_STORAGE = env_bool("USE_S3_PRIVATE_STORAGE", default=False)
+AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME", "")
+AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL", "")
+AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

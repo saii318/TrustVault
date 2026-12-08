@@ -1,9 +1,10 @@
-﻿"""Views for confidential document vault."""
+"""Views for confidential document vault."""
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import models
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -11,15 +12,31 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.audit.services import record_audit_event
 from apps.documents.forms import AccessGrantForm, DocumentUploadForm
 from apps.documents.models import AccessGrant, Document
-from apps.documents.policies import can_manage_document
+from apps.documents.policies import can_download_document, can_manage_document
 from apps.documents.services import (
     create_access_grant,
     create_document,
+    delete_document,
     get_document_for_manage_or_404,
     get_document_for_view_or_404,
+    prepare_document_download,
     render_watermarked_page_png,
     revoke_access_grant,
+    verify_document_integrity,
 )
+
+SORT_OPTIONS = {
+    "-created_at": "-created_at",
+    "created_at": "created_at",
+    "title": "title",
+    "-size_bytes": "-size_bytes",
+}
+
+TYPE_FILTER_MIME = {
+    "pdf": "application/pdf",
+    "png": "image/png",
+    "jpeg": "image/jpeg",
+}
 
 
 @login_required
@@ -34,16 +51,35 @@ def vault_view(request):
                     request=request,
                     owner=request.user,
                     title=form.cleaned_data["title"],
+                    description=form.cleaned_data.get("description", ""),
                     classification=form.cleaned_data["classification"],
                     uploaded_file=form.cleaned_data["file"],
                 )
-                messages.success(request, "Document uploaded securely.")
+                messages.success(request, "Document uploaded and hashed securely.")
                 return redirect("documents:detail", pk=doc.pk)
-            except (ValidationError, PermissionDenied) as e:
-                messages.error(request, str(e))
-    owned = Document.objects.filter(owner=request.user).order_by("-created_at")
+            except (ValidationError, PermissionDenied) as exc:
+                messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+
+    q = (request.GET.get("q") or "").strip()
+    file_type = (request.GET.get("type") or "all").strip().lower()
+    sort_key = (request.GET.get("sort") or "-created_at").strip()
+    order_by = SORT_OPTIONS.get(sort_key, "-created_at")
+
+    owned_qs = Document.objects.filter(owner=request.user, is_active=True, deleted_at__isnull=True)
+    if q:
+        owned_qs = owned_qs.filter(models.Q(title__icontains=q) | models.Q(original_filename__icontains=q))
+    if file_type in TYPE_FILTER_MIME:
+        owned_qs = owned_qs.filter(mime_type=TYPE_FILTER_MIME[file_type])
+    owned_qs = owned_qs.order_by(order_by)
+
+    paginator = Paginator(owned_qs, 10)
+    owned_page = paginator.get_page(request.GET.get("page"))
+
     shared = (
-        Document.objects.filter(
+        Document.objects.select_related("owner")
+        .filter(
+            is_active=True,
+            deleted_at__isnull=True,
             access_grants__grantee_email__iexact=request.user.email,
             access_grants__revoked_at__isnull=True,
         )
@@ -52,15 +88,27 @@ def vault_view(request):
         .distinct()
         .order_by("-created_at")
     )
-    return render(request, "documents/vault.html", {"form": form, "owned_documents": owned, "shared_documents": shared})
+    return render(
+        request,
+        "documents/vault.html",
+        {
+            "form": form,
+            "owned_page": owned_page,
+            "owned_documents": owned_page.object_list,
+            "shared_documents": shared,
+            "search_query": q,
+            "file_type": file_type,
+            "sort_key": sort_key if sort_key in SORT_OPTIONS else "-created_at",
+        },
+    )
 
 
 @login_required
 @require_GET
 def document_detail_view(request, pk):
     doc = get_document_for_view_or_404(request=request, pk=pk)
-    decision = can_manage_document(request.user, doc)
-    can_manage = decision.allowed
+    can_manage = can_manage_document(request.user, doc).allowed
+    can_download = can_download_document(request.user, doc).allowed
     grants = doc.access_grants.select_related("granted_by", "revoked_by").order_by("-created_at") if can_manage else []
     grant_form = AccessGrantForm() if can_manage else None
     record_audit_event(
@@ -80,9 +128,48 @@ def document_detail_view(request, pk):
             "grants": grants,
             "grant_form": grant_form,
             "can_manage": can_manage,
+            "can_download": can_download,
             "page_range": range(1, (doc.page_count or 0) + 1),
         },
     )
+
+
+@login_required
+@require_GET
+def document_download_view(request, pk):
+    doc, fh, integrity_ok = prepare_document_download(request=request, pk=pk)
+    if not integrity_ok or fh is None:
+        messages.error(request, "Document integrity verification failed; download blocked.")
+        return redirect("documents:detail", pk=pk)
+
+    resp = FileResponse(fh, as_attachment=True, filename=doc.original_filename, content_type=doc.mime_type)
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Cache-Control"] = "private, no-store, max-age=0"
+    return resp
+
+
+@login_required
+@require_POST
+def document_verify_integrity_view(request, pk):
+    doc = get_document_for_manage_or_404(request=request, pk=pk)
+    matched = verify_document_integrity(request=request, document=doc)
+    if matched:
+        messages.success(request, "SHA-256 integrity verified: stored file matches original fingerprint.")
+    else:
+        messages.error(request, "INTEGRITY ALERT: stored file hash does not match original SHA-256 fingerprint.")
+    return redirect("documents:detail", pk=doc.pk)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def document_delete_view(request, pk):
+    doc = get_document_for_manage_or_404(request=request, pk=pk)
+    if request.method == "POST":
+        title = doc.title
+        delete_document(request=request, document=doc)
+        messages.success(request, f"Document '{title}' deleted and all active access grants revoked.")
+        return redirect("documents:vault")
+    return render(request, "documents/confirm_delete.html", {"document": doc})
 
 
 @login_required
@@ -95,8 +182,8 @@ def document_preview_page_view(request, pk, page: int):
             page_number=page,
             viewer_label=request.user.email,
         )
-    except ValidationError as e:
-        return HttpResponse(str(e), status=400)
+    except ValidationError as exc:
+        return HttpResponse(str(exc), status=400)
     record_audit_event(
         actor=request.user,
         action="document.page_rendered",
@@ -118,19 +205,20 @@ def document_preview_page_view(request, pk, page: int):
 def create_grant_view(request, pk):
     doc = get_document_for_manage_or_404(request=request, pk=pk)
     form = AccessGrantForm(request.POST)
-    if not form.is_valid():
-        messages.error(request, "Please provide a valid recipient email/expiry.")
-        return redirect("documents:detail", pk=doc.pk)
-    try:
-        create_access_grant(
-            request=request,
-            document=doc,
-            grantee_email=form.cleaned_data["grantee_email"],
-            expires_at=form.cleaned_data.get("expires_at"),
-        )
-        messages.success(request, "Access grant saved.")
-    except (ValidationError, PermissionDenied) as e:
-        messages.error(request, str(e))
+    if form.is_valid():
+        try:
+            create_access_grant(
+                request=request,
+                document=doc,
+                grantee_email=form.cleaned_data["grantee_email"],
+                permission=form.cleaned_data["permission"],
+                expires_at=form.cleaned_data.get("expires_at"),
+            )
+            messages.success(request, "Access grant saved.")
+        except (ValidationError, PermissionDenied) as exc:
+            messages.error(request, str(exc))
+    else:
+        messages.error(request, "Invalid access grant details.")
     return redirect("documents:detail", pk=doc.pk)
 
 
@@ -139,9 +227,6 @@ def create_grant_view(request, pk):
 def revoke_grant_view(request, pk, grant_id):
     doc = get_document_for_manage_or_404(request=request, pk=pk)
     grant = get_object_or_404(AccessGrant, pk=grant_id, document=doc)
-    try:
-        revoke_access_grant(request=request, grant=grant, reason=request.POST.get("reason", "Revoked by owner"))
-        messages.success(request, "Access revoked immediately.")
-    except PermissionDenied as e:
-        messages.error(request, str(e))
+    revoke_access_grant(request=request, grant=grant, reason=request.POST.get("reason", "Revoked by owner/admin"))
+    messages.success(request, f"Access immediately revoked for {grant.grantee_email}.")
     return redirect("documents:detail", pk=doc.pk)

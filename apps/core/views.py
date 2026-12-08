@@ -1,7 +1,7 @@
-﻿"""Core views for TrustVault."""
+"""Core views for TrustVault."""
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncDate
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -29,22 +29,73 @@ def home_view(request):
 @require_GET
 def dashboard_view(request):
     now = timezone.now()
-    owned_docs = Document.objects.filter(owner=request.user)
-    active_grants = AccessGrant.objects.filter(document__owner=request.user, revoked_at__isnull=True).filter(
-        Q(expires_at__isnull=True) | Q(expires_at__gt=now)
+    owned_docs = Document.objects.filter(owner=request.user, is_active=True, deleted_at__isnull=True)
+    owned_ids = [str(doc_id) for doc_id in owned_docs.values_list("id", flat=True)]
+
+    agg = owned_docs.aggregate(
+        total_bytes=Sum("size_bytes"),
+        verified_count=Count("id", filter=Q(last_integrity_ok=True)),
+        failed_integrity_count=Count("id", filter=Q(last_integrity_ok=False)),
     )
-    recent_events = AuditEvent.objects.filter(Q(actor=request.user) | Q(actor_email__iexact=request.user.email)).order_by("-created_at")[:8]
-    denied_count = AuditEvent.objects.filter(action__endswith="_denied", created_at__gte=now - timezone.timedelta(days=7)).count() if (request.user.is_staff or request.user.is_superuser) else AuditEvent.objects.filter(actor=request.user, outcome="denied", created_at__gte=now - timezone.timedelta(days=7)).count()
-    context = {
-        "page_title": "Security Dashboard",
-        "owned_count": owned_docs.count(),
-        "active_grant_count": active_grants.count(),
-        "recent_events": recent_events,
-        "denied_count_7d": denied_count,
-        "shared_with_me_count": Document.objects.filter(
+
+    active_grants = AccessGrant.objects.filter(
+        document__owner=request.user,
+        document__is_active=True,
+        document__deleted_at__isnull=True,
+        revoked_at__isnull=True,
+    ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+
+    recent_events = AuditEvent.objects.filter(
+        Q(actor=request.user) | Q(target_type="document", target_id__in=owned_ids)
+    ).order_by("-chain_index", "-created_at", "-id")[:8]
+
+    denied_count = (
+        AuditEvent.objects.filter(outcome="denied", created_at__gte=now - timezone.timedelta(days=7)).count()
+        if (request.user.is_staff or request.user.is_superuser)
+        else AuditEvent.objects.filter(
+            Q(actor=request.user) | Q(target_type="document", target_id__in=owned_ids),
+            outcome="denied",
+            created_at__gte=now - timezone.timedelta(days=7),
+        ).count()
+    )
+
+    shared_with_me_count = (
+        Document.objects.filter(
+            is_active=True,
+            deleted_at__isnull=True,
             access_grants__grantee_email__iexact=request.user.email,
             access_grants__revoked_at__isnull=True,
-        ).filter(Q(access_grants__expires_at__isnull=True) | Q(access_grants__expires_at__gt=now)).exclude(owner=request.user).distinct().count(),
+        )
+        .filter(Q(access_grants__expires_at__isnull=True) | Q(access_grants__expires_at__gt=now))
+        .exclude(owner=request.user)
+        .distinct()
+        .count()
+    )
+
+    # 7-day upload activity for Chart.js
+    since_7d = (now - timezone.timedelta(days=6)).date()
+    daily_counts = {
+        row["day"].strftime("%Y-%m-%d"): row["count"]
+        for row in owned_docs.filter(created_at__date__gte=since_7d)
+        .annotate(day=TruncDate("created_at"))
+        .values("day")
+        .annotate(count=Count("id"))
+    }
+    chart_labels = [(since_7d + timezone.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)]
+    chart_values = [daily_counts.get(lbl, 0) for lbl in chart_labels]
+
+    context = {
+        "page_title": "Security Dashboard",
+        "owned_count": len(owned_ids),
+        "active_grant_count": active_grants.count(),
+        "shared_with_me_count": shared_with_me_count,
+        "denied_count_7d": denied_count,
+        "total_storage_bytes": agg["total_bytes"] or 0,
+        "verified_count": agg["verified_count"] or 0,
+        "failed_integrity_count": agg["failed_integrity_count"] or 0,
+        "recent_events": recent_events,
+        "recent_uploads": owned_docs.order_by("-created_at")[:5],
+        "chart_data": {"labels": chart_labels, "values": chart_values},
     }
     return render(request, "core/dashboard.html", context)
 

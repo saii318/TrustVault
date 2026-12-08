@@ -1,5 +1,7 @@
-﻿"""Private file storage and document integrity helpers."""
+"""Private file storage and document integrity helpers."""
 import hashlib
+import os
+import uuid
 from pathlib import Path
 
 from django.conf import settings
@@ -14,6 +16,27 @@ class PrivateFileSystemStorage(FileSystemStorage):
         kwargs.setdefault("base_url", None)
         super().__init__(*args, **kwargs)
 
+    def url(self, name):
+        raise PermissionError("Private storage files do not expose public URLs.")
+
+
+def get_private_storage():
+    """Return private filesystem storage (dev/test) or private S3 storage (prod)."""
+    if getattr(settings, "USE_S3_PRIVATE_STORAGE", False):
+        from storages.backends.s3boto3 import S3Boto3Storage
+
+        class PrivateS3Storage(S3Boto3Storage):
+            default_acl = "private"
+            querystring_auth = False
+            file_overwrite = False
+            location = "private_documents"
+
+            def url(self, name):
+                raise PermissionError("Private S3 storage files do not expose public URLs.")
+
+        return PrivateS3Storage()
+    return PrivateFileSystemStorage()
+
 
 private_storage = PrivateFileSystemStorage()
 
@@ -21,6 +44,12 @@ private_storage = PrivateFileSystemStorage()
 def get_private_storage_root() -> Path:
     """Return the configured local private storage root directory."""
     return Path(settings.PRIVATE_STORAGE_ROOT)
+
+
+def generate_storage_key(ext: str) -> str:
+    """Generate a randomized UUID storage key with no user-controlled path segments."""
+    clean_ext = ext.lower() if ext.startswith(".") else f".{ext.lower()}"
+    return f"documents/{uuid.uuid4().hex}/{uuid.uuid4().hex}{clean_ext}"
 
 
 def sha256_for_filefield(file_field, chunk_size: int = 1024 * 1024) -> str:
@@ -37,3 +66,16 @@ def sha256_for_filefield(file_field, chunk_size: int = 1024 * 1024) -> str:
         except Exception:
             pass
     return hasher.hexdigest()
+
+
+def safe_delete_stored_file(file_field) -> None:
+    """Best-effort deletion of a stored file on failed transaction or document delete."""
+    if not file_field or not getattr(file_field, "name", ""):
+        return
+    try:
+        storage = file_field.storage
+        name = file_field.name
+        if storage.exists(name):
+            storage.delete(name)
+    except Exception:
+        pass

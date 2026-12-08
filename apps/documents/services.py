@@ -1,8 +1,12 @@
-﻿"""Document services: upload, sharing, revocation, and secure previews."""
+"""Document services: upload validation, integrity, download, deletion, and previews."""
 from __future__ import annotations
 
+import hmac
 import io
+import os
+import re
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -10,16 +14,103 @@ from django.utils import timezone
 
 from apps.audit.services import record_audit_event
 from apps.documents.models import AccessGrant, Document
-from apps.documents.policies import can_manage_document, can_view_document
-from apps.documents.storage import sha256_for_filefield
-
+from apps.documents.policies import (
+    can_delete_document,
+    can_download_document,
+    can_manage_document,
+    can_verify_integrity,
+    can_view_document,
+)
+from apps.documents.storage import safe_delete_stored_file, sha256_for_filefield
 
 ALLOWED_PREVIEW_MIME_TYPES = {"application/pdf"}
+ALLOWED_UPLOAD_FORMATS = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+}
+MAX_PDF_PAGES = 500
+MAX_IMAGE_PIXELS = 40_000_000
 
 
-def _client_ip(request) -> str | None:
-    forwarded = (request.META.get("HTTP_X_FORWARDED_FOR") or "").split(",")[0].strip()
-    return forwarded or request.META.get("REMOTE_ADDR")
+def _sanitize_display_filename(raw_name: str) -> str:
+    if not raw_name or "\x00" in raw_name:
+        raise ValidationError("Invalid filename.")
+    if ".." in raw_name.replace("\\", "/").split("/"):
+        raise ValidationError("Unsafe filename path traversal detected.")
+    base = os.path.basename(raw_name.replace("\\", "/")).strip()
+    base = re.sub(r"[\x00-\x1f\x7f]", "", base)
+    if not base:
+        raise ValidationError("Filename cannot be empty.")
+    return base[:255]
+
+
+def _validate_and_inspect_upload(uploaded_file) -> tuple[str, str, int]:
+    """Validate extension, magic bytes, size, and structure via PyMuPDF / Pillow."""
+    max_bytes = getattr(settings, "MAX_DOCUMENT_UPLOAD_BYTES", 20 * 1024 * 1024)
+    size = getattr(uploaded_file, "size", 0) or 0
+    if size <= 0:
+        raise ValidationError("Uploaded file cannot be empty.")
+    if size > max_bytes:
+        raise ValidationError(f"File exceeds maximum allowed size of {max_bytes // (1024 * 1024)} MB.")
+
+    safe_name = _sanitize_display_filename(getattr(uploaded_file, "name", ""))
+    _, ext = os.path.splitext(safe_name)
+    ext = ext.lower()
+    if ext not in ALLOWED_UPLOAD_FORMATS:
+        raise ValidationError("Unsupported file type. Only PDF, PNG, and JPEG files are allowed.")
+
+    uploaded_file.seek(0)
+    header = uploaded_file.read(16)
+    uploaded_file.seek(0)
+
+    if ext == ".pdf":
+        if not header.startswith(b"%PDF-"):
+            raise ValidationError("File signature does not match a valid PDF document.")
+        import pymupdf
+
+        raw_bytes = uploaded_file.read()
+        uploaded_file.seek(0)
+        try:
+            with pymupdf.open(stream=raw_bytes, filetype="pdf") as pdf:
+                page_count = pdf.page_count
+                if page_count < 1 or page_count > MAX_PDF_PAGES:
+                    raise ValidationError(f"PDF page count ({page_count}) is outside permitted bounds (1-{MAX_PDF_PAGES}).")
+        except ValidationError:
+            raise
+        except Exception as exc:
+            raise ValidationError("Corrupted or unreadable PDF document.") from exc
+        return safe_name, "application/pdf", page_count
+
+    # PNG / JPEG validation via Pillow with decompression-bomb limit
+    if ext == ".png" and not header.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValidationError("File signature does not match a valid PNG image.")
+    if ext in {".jpg", ".jpeg"} and not header.startswith(b"\xff\xd8\xff"):
+        raise ValidationError("File signature does not match a valid JPEG image.")
+
+    from PIL import Image
+
+    original_max_pixels = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+    try:
+        raw_bytes = uploaded_file.read()
+        uploaded_file.seek(0)
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img.verify()
+        with Image.open(io.BytesIO(raw_bytes)) as img2:
+            img2.load()
+            expected_fmt = "PNG" if ext == ".png" else "JPEG"
+            if img2.format != expected_fmt:
+                raise ValidationError("Image format does not match file extension.")
+    except ValidationError:
+        raise
+    except Exception as exc:
+        raise ValidationError("Corrupted, oversized, or unsafe image file.") from exc
+    finally:
+        Image.MAX_IMAGE_PIXELS = original_max_pixels
+
+    return safe_name, ALLOWED_UPLOAD_FORMATS[ext], 0
 
 
 def _require(decision, *, actor=None, request=None, action: str, target_type: str, target_id: str = "", metadata=None):
@@ -37,63 +128,68 @@ def _require(decision, *, actor=None, request=None, action: str, target_type: st
     raise PermissionDenied(decision.reason)
 
 
-@transaction.atomic
-def create_document(*, request, owner, title: str, classification: str, uploaded_file) -> Document:
+def create_document(*, request, owner, title: str, classification: str, uploaded_file, description: str = "") -> Document:
     if not owner or not owner.is_authenticated:
         raise PermissionDenied("Authentication required.")
     if not uploaded_file:
         raise ValidationError("A document file is required.")
-    mime_type = getattr(uploaded_file, "content_type", "") or "application/octet-stream"
-    if mime_type not in ALLOWED_PREVIEW_MIME_TYPES:
-        raise ValidationError("Only PDF documents are supported in this phase.")
+
+    try:
+        safe_name, verified_mime, page_count = _validate_and_inspect_upload(uploaded_file)
+    except ValidationError as exc:
+        record_audit_event(
+            actor=owner,
+            action="document.upload_rejected",
+            target_type="document",
+            target_id="",
+            outcome="denied",
+            request=request,
+            metadata={"reason": str(exc.message if hasattr(exc, "message") else exc)},
+        )
+        raise
 
     doc = Document(
         owner=owner,
-        title=(title or "").strip() or getattr(uploaded_file, "name", "Untitled"),
+        title=(title or "").strip() or safe_name,
+        description=(description or "").strip(),
         classification=classification or Document.Classification.CONFIDENTIAL,
-        original_filename=getattr(uploaded_file, "name", "document.pdf"),
+        original_filename=safe_name,
         file=uploaded_file,
-        mime_type=mime_type,
+        mime_type=verified_mime,
         size_bytes=getattr(uploaded_file, "size", 0) or 0,
+        page_count=page_count,
     )
-    # Save first so storage backend can persist and hash from storage.
-    doc.save()
-    doc.sha256_hash = sha256_for_filefield(doc.file)
-    doc.page_count = _safe_pdf_page_count(doc)
-    doc.save(update_fields=["sha256_hash", "page_count", "updated_at"])
 
-    record_audit_event(
-        actor=owner,
-        action="document.uploaded",
-        target_type="document",
-        target_id=str(doc.id),
-        outcome="success",
-        request=request,
-        metadata={
-            "title": doc.title,
-            "classification": doc.classification,
-            "sha256": doc.sha256_hash,
-            "size_bytes": doc.size_bytes,
-            "filename": doc.original_filename,
-        },
-    )
+    try:
+        with transaction.atomic():
+            doc.save()
+            doc.sha256_hash = sha256_for_filefield(doc.file)
+            doc.save(update_fields=["sha256_hash", "updated_at"])
+            record_audit_event(
+                actor=owner,
+                action="document.uploaded",
+                target_type="document",
+                target_id=str(doc.id),
+                outcome="success",
+                request=request,
+                metadata={
+                    "title": doc.title,
+                    "classification": doc.classification,
+                    "mime_type": doc.mime_type,
+                    "sha256": doc.sha256_hash,
+                    "size_bytes": doc.size_bytes,
+                    "filename": doc.original_filename,
+                },
+            )
+    except Exception:
+        safe_delete_stored_file(doc.file)
+        raise
+
     return doc
 
 
-def _safe_pdf_page_count(doc: Document) -> int:
-    try:
-        import pymupdf
-
-        with doc.file.open("rb") as fh:
-            data = fh.read()
-        with pymupdf.open(stream=data, filetype="pdf") as pdf:
-            return pdf.page_count
-    except Exception:
-        return 0
-
-
 def get_document_for_view_or_404(*, request, pk) -> Document:
-    doc = get_object_or_404(Document, pk=pk)
+    doc = get_object_or_404(Document, pk=pk, is_active=True, deleted_at__isnull=True)
     decision = can_view_document(request.user, doc)
     _require(
         decision,
@@ -108,7 +204,7 @@ def get_document_for_view_or_404(*, request, pk) -> Document:
 
 
 def get_document_for_manage_or_404(*, request, pk) -> Document:
-    doc = get_object_or_404(Document, pk=pk)
+    doc = get_object_or_404(Document, pk=pk, is_active=True, deleted_at__isnull=True)
     decision = can_manage_document(request.user, doc)
     _require(
         decision,
@@ -123,7 +219,125 @@ def get_document_for_manage_or_404(*, request, pk) -> Document:
 
 
 @transaction.atomic
-def create_access_grant(*, request, document: Document, grantee_email: str, expires_at=None) -> AccessGrant:
+def verify_document_integrity(*, request, document: Document) -> bool:
+    decision = can_verify_integrity(request.user, document)
+    _require(
+        decision,
+        actor=request.user,
+        request=request,
+        action="document.integrity_denied",
+        target_type="document",
+        target_id=str(document.pk),
+    )
+    try:
+        actual_hash = sha256_for_filefield(document.file)
+        matched = hmac.compare_digest(actual_hash, document.sha256_hash)
+    except Exception:
+        actual_hash = ""
+        matched = False
+
+    document.last_verified_at = timezone.now()
+    document.last_integrity_ok = matched
+    document.save(update_fields=["last_verified_at", "last_integrity_ok", "updated_at"])
+
+    record_audit_event(
+        actor=request.user,
+        action="document.integrity_verified" if matched else "document.integrity_failed",
+        target_type="document",
+        target_id=str(document.pk),
+        outcome="success" if matched else "error",
+        request=request,
+        metadata={"expected_sha256": document.sha256_hash, "actual_sha256": actual_hash, "matched": matched},
+    )
+    return matched
+
+
+@transaction.atomic
+def prepare_document_download(*, request, pk) -> tuple[Document, object | None, bool]:
+    doc = get_object_or_404(Document, pk=pk, is_active=True, deleted_at__isnull=True)
+    decision = can_download_document(request.user, doc)
+    _require(
+        decision,
+        actor=request.user,
+        request=request,
+        action="document.download_denied",
+        target_type="document",
+        target_id=str(doc.pk),
+    )
+
+    try:
+        actual_hash = sha256_for_filefield(doc.file)
+        matched = hmac.compare_digest(actual_hash, doc.sha256_hash)
+    except Exception:
+        actual_hash = ""
+        matched = False
+
+    if not matched:
+        doc.last_verified_at = timezone.now()
+        doc.last_integrity_ok = False
+        doc.save(update_fields=["last_verified_at", "last_integrity_ok", "updated_at"])
+        record_audit_event(
+            actor=request.user,
+            action="document.integrity_failed",
+            target_type="document",
+            target_id=str(doc.pk),
+            outcome="error",
+            request=request,
+            metadata={"context": "download_blocked", "expected_sha256": doc.sha256_hash, "actual_sha256": actual_hash},
+        )
+        return doc, None, False
+
+    record_audit_event(
+        actor=request.user,
+        action="document.download_initiated",
+        target_type="document",
+        target_id=str(doc.pk),
+        outcome="success",
+        request=request,
+        metadata={"filename": doc.original_filename, "mime_type": doc.mime_type, "size_bytes": doc.size_bytes},
+    )
+    fh = doc.file.open("rb")
+    return doc, fh, True
+
+
+@transaction.atomic
+def delete_document(*, request, document: Document) -> Document:
+    decision = can_delete_document(request.user, document)
+    _require(
+        decision,
+        actor=request.user,
+        request=request,
+        action="document.delete_denied",
+        target_type="document",
+        target_id=str(document.pk),
+    )
+    now = timezone.now()
+    document.is_active = False
+    document.deleted_at = now
+    document.deleted_by = request.user
+    document.save(update_fields=["is_active", "deleted_at", "deleted_by", "updated_at"])
+
+    AccessGrant.objects.filter(document=document, revoked_at__isnull=True).update(
+        revoked_at=now,
+        revoked_by=request.user,
+        revoke_reason="Document deleted",
+    )
+
+    record_audit_event(
+        actor=request.user,
+        action="document.deleted",
+        target_type="document",
+        target_id=str(document.pk),
+        outcome="success",
+        request=request,
+        metadata={"title": document.title, "filename": document.original_filename, "sha256": document.sha256_hash},
+    )
+    transaction.on_commit(lambda: safe_delete_stored_file(document.file))
+    return document
+
+
+@transaction.atomic
+def create_access_grant(*, request, document: Document, grantee_email: str, permission: str = AccessGrant.Permission.VIEW_ONLY, expires_at=None) -> AccessGrant:
     decision = can_manage_document(request.user, document)
     _require(decision, actor=request.user, request=request, action="grant.create_denied", target_type="document", target_id=str(document.pk))
 
@@ -135,9 +349,12 @@ def create_access_grant(*, request, document: Document, grantee_email: str, expi
 
     existing = AccessGrant.objects.filter(document=document, grantee_email__iexact=email, revoked_at__isnull=True).first()
     if existing:
+        fields = ["permission"]
+        existing.permission = permission
         if expires_at:
             existing.expires_at = expires_at
-            existing.save(update_fields=["expires_at"])
+            fields.append("expires_at")
+        existing.save(update_fields=fields)
         grant = existing
         created = False
     else:
@@ -145,6 +362,7 @@ def create_access_grant(*, request, document: Document, grantee_email: str, expi
             document=document,
             granted_by=request.user,
             grantee_email=email,
+            permission=permission,
             expires_at=expires_at,
         )
         created = True
@@ -156,7 +374,7 @@ def create_access_grant(*, request, document: Document, grantee_email: str, expi
         target_id=str(grant.id),
         outcome="success",
         request=request,
-        metadata={"document_id": str(document.id), "grantee_email": email, "expires_at": grant.expires_at.isoformat() if grant.expires_at else None},
+        metadata={"document_id": str(document.id), "grantee_email": email, "permission": grant.permission, "expires_at": grant.expires_at.isoformat() if grant.expires_at else None},
     )
     return grant
 
@@ -210,13 +428,11 @@ def render_watermarked_page_png(*, document: Document, page_number: int, viewer_
     except Exception:
         font = None
 
-    # Diagonal watermark pattern
     step = 280
     for y in range(-img.size[1], img.size[1] * 2, step):
         for x in range(-img.size[0], img.size[0] * 2, step):
             draw.text((x, y), stamp, fill=(239, 68, 68, 55), font=font)
 
-    # Footer watermark bar
     footer_h = 36
     draw.rectangle([(0, img.size[1] - footer_h), (img.size[0], img.size[1])], fill=(11, 17, 32, 150))
     draw.text((14, img.size[1] - footer_h + 10), stamp[:140], fill=(248, 250, 252, 220), font=font)

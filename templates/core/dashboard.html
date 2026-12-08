@@ -1,19 +1,67 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
+{% load static %}
 {% block title %}Dashboard{% endblock %}
 {% block header_title %}{{ page_title }}{% endblock %}
+{% block extra_head %}
+<script src="{% static 'vendor/chart.umd.min.js' %}" defer></script>
+{% endblock %}
 {% block content %}
 <div class="space-y-6">
-  <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5"><p class="text-xs text-[#94A3B8] uppercase tracking-wider">Owned Documents</p><p class="mt-2 text-2xl font-semibold text-[#F8FAFC]">{{ owned_count }}</p></div>
-    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5"><p class="text-xs text-[#94A3B8] uppercase tracking-wider">Active Grants</p><p class="mt-2 text-2xl font-semibold text-[#50E3B5]">{{ active_grant_count }}</p></div>
-    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5"><p class="text-xs text-[#94A3B8] uppercase tracking-wider">Shared With Me</p><p class="mt-2 text-2xl font-semibold text-[#F8FAFC]">{{ shared_with_me_count }}</p></div>
-    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5"><p class="text-xs text-[#94A3B8] uppercase tracking-wider">Denied (7d)</p><p class="mt-2 text-2xl font-semibold text-[#F59E0B]">{{ denied_count_7d }}</p></div>
+  <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+      <p class="text-xs text-[#94A3B8] uppercase tracking-wider">Owned Documents</p>
+      <p class="mt-2 text-2xl font-semibold text-[#F8FAFC]">{{ owned_count }}</p>
+    </div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+      <p class="text-xs text-[#94A3B8] uppercase tracking-wider">Active Grants</p>
+      <p class="mt-2 text-2xl font-semibold text-[#50E3B5]">{{ active_grant_count }}</p>
+    </div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+      <p class="text-xs text-[#94A3B8] uppercase tracking-wider">Shared With Me</p>
+      <p class="mt-2 text-2xl font-semibold text-[#F8FAFC]">{{ shared_with_me_count }}</p>
+    </div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+      <p class="text-xs text-[#94A3B8] uppercase tracking-wider">Denied (7d)</p>
+      <p class="mt-2 text-2xl font-semibold text-[#F59E0B]">{{ denied_count_7d }}</p>
+    </div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+      <p class="text-xs text-[#94A3B8] uppercase tracking-wider">Storage Used</p>
+      <p class="mt-2 text-2xl font-semibold text-[#F8FAFC]">{{ total_storage_bytes|filesizeformat }}</p>
+      <p class="mt-1 text-[11px] text-[#94A3B8]">{{ verified_count }} verified{% if failed_integrity_count %} · <span class="text-[#EF4444]">{{ failed_integrity_count }} failed</span>{% endif %}</p>
+    </div>
+  </section>
+
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2 rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-semibold text-[#F8FAFC]">Upload Activity (Last 7 Days)</h2>
+        <a href="{% url 'documents:vault' %}" class="text-sm text-[#50E3B5] hover:underline">Open Vault</a>
+      </div>
+      <div class="h-48">
+        <canvas id="uploadActivityChart"></canvas>
+      </div>
+      {{ chart_data|json_script:"dashboard-chart-data" }}
+    </div>
+
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <h2 class="text-base font-semibold text-[#F8FAFC] mb-4">Recent Uploads</h2>
+      <div class="space-y-3">
+        {% for d in recent_uploads %}
+        <a href="{% url 'documents:detail' d.pk %}" class="block rounded-lg border border-slate-800 bg-[#0B1120]/40 p-3 hover:border-slate-700">
+          <p class="text-sm font-medium text-[#F8FAFC] truncate">{{ d.title }}</p>
+          <p class="text-xs text-[#94A3B8] mt-0.5">{{ d.size_bytes|filesizeformat }} · {{ d.created_at|date:"Y-m-d H:i" }}</p>
+        </a>
+        {% empty %}
+        <p class="text-sm text-[#94A3B8]">No uploads yet.</p>
+        {% endfor %}
+      </div>
+    </div>
   </section>
 
   <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
     <div class="flex items-center justify-between mb-4">
       <h2 class="text-base font-semibold text-[#F8FAFC]">Recent Security Activity</h2>
-      <a href="{% url 'documents:vault' %}" class="text-sm text-[#50E3B5] hover:underline">Open Vault</a>
+      <a href="{% url 'audit:ledger' %}" class="text-sm text-[#50E3B5] hover:underline">View Audit Ledger</a>
     </div>
     <div class="overflow-x-auto">
       <table class="w-full text-sm">

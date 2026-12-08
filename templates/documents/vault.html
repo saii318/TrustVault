@@ -1,41 +1,156 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}Vault{% endblock %}
 {% block header_title %}Confidential Vault{% endblock %}
 {% block content %}
 <div class="space-y-6">
-  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-    <h2 class="text-base font-semibold text-[#F8FAFC] mb-4">Upload confidential PDF</h2>
-    <form method="post" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {% csrf_token %}
-      <div><label class="block text-sm text-[#94A3B8] mb-1">Title</label>{{ form.title }}</div>
-      <div><label class="block text-sm text-[#94A3B8] mb-1">Classification</label>{{ form.classification }}</div>
-      <div class="md:col-span-2"><label class="block text-sm text-[#94A3B8] mb-1">PDF file</label>{{ form.file }}{% if form.file.errors %}<p class="text-xs text-[#EF4444] mt-1">{{ form.file.errors|join:", " }}</p>{% endif %}</div>
-      <div class="md:col-span-2"><button class="px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium hover:bg-[#1b2b43]">Upload securely</button></div>
-    </form>
-    <p class="mt-3 text-xs text-[#94A3B8]">Original files are stored in private storage and never exposed via public media URLs. Previews are watermarked server-side.</p>
-  </section>
-
-  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-      <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">My documents</h3>
-      <div class="space-y-3">
-        {% for d in owned_documents %}
-        <a href="{% url 'documents:detail' d.pk %}" class="block rounded-lg border border-slate-800 bg-[#0B1120]/40 p-4 hover:border-slate-700">
-          <div class="flex items-center justify-between gap-3"><p class="font-medium text-[#F8FAFC]">{{ d.title }}</p><span class="text-[10px] px-2 py-0.5 rounded border border-slate-700 text-[#94A3B8]">{{ d.get_classification_display }}</span></div>
-          <p class="mt-1 text-xs text-[#94A3B8]">{{ d.original_filename }} · {{ d.created_at|date:"Y-m-d H:i" }} UTC · SHA-256 {{ d.sha256_hash|slice:":12" }}…</p>
-        </a>
-        {% empty %}
-        <p class="text-sm text-[#94A3B8]">No documents uploaded yet.</p>
-        {% endfor %}
+  <!-- Upload Card -->
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6" x-data="vaultUpload">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+      <div>
+        <h2 class="text-base font-semibold text-[#F8FAFC]">Upload Confidential Document</h2>
+        <p class="text-xs text-[#94A3B8] mt-0.5">PDF, PNG, or JPEG up to 20 MB. Stored privately with randomized UUID keys and SHA-256 fingerprinting.</p>
       </div>
     </div>
+
+    <form method="post" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-2 gap-4" @submit="onSubmit">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="md:col-span-2 rounded-lg bg-red-500/10 border border-red-500/30 p-3 text-sm text-[#EF4444]">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <div>
+        <label for="id_title" class="block text-sm text-[#94A3B8] mb-1">Title</label>
+        <input id="id_title" type="text" name="title" value="{{ form.title.value|default:'' }}" required placeholder="Confidential Board Briefing" class="w-full rounded-lg bg-[#0B1120] border border-slate-700 px-3.5 py-2 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#50E3B5]">
+        {% if form.title.errors %}<p class="text-xs text-[#EF4444] mt-1">{{ form.title.errors|join:", " }}</p>{% endif %}
+      </div>
+
+      <div>
+        <label for="id_classification" class="block text-sm text-[#94A3B8] mb-1">Classification</label>
+        {{ form.classification }}
+      </div>
+
+      <div class="md:col-span-2">
+        <label for="id_description" class="block text-sm text-[#94A3B8] mb-1">Description (optional)</label>
+        <textarea id="id_description" name="description" rows="2" placeholder="Optional context or handling notes" class="w-full rounded-lg bg-[#0B1120] border border-slate-700 px-3.5 py-2 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#50E3B5]">{{ form.description.value|default:'' }}</textarea>
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="block text-sm text-[#94A3B8] mb-1.5">Document File</label>
+        <div
+          @dragover.prevent="setDragging(true)"
+          @dragleave.prevent="setDragging(false)"
+          @drop.prevent="onDrop"
+          :class="dropZoneClass"
+          class="rounded-xl border-2 border-dashed p-5 text-center transition-colors"
+        >
+          <input
+            x-ref="fileInput"
+            id="id_file"
+            type="file"
+            name="file"
+            accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+            required
+            @change="onFileChange"
+            class="block w-full text-sm text-[#94A3B8] file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-[#50E3B5]/40 file:text-sm file:font-medium file:bg-[#162236] file:text-[#50E3B5] hover:file:bg-[#1b2b43]"
+          >
+          <p class="mt-2 text-xs text-[#94A3B8]">Drag and drop a PDF, PNG, or JPEG file here, or use the file browser.</p>
+          <div x-show="hasFile" x-cloak class="mt-3 inline-flex items-center gap-3 rounded-lg bg-[#162236] border border-slate-700 px-3 py-1.5 text-xs text-[#F8FAFC]">
+            <span x-text="fileName" class="font-medium"></span>
+            <span x-text="fileSizeText" class="text-[#50E3B5]"></span>
+            <span x-text="fileTypeText" class="text-[#94A3B8]"></span>
+          </div>
+        </div>
+        {% if form.file.errors %}<p class="text-xs text-[#EF4444] mt-1">{{ form.file.errors|join:", " }}</p>{% endif %}
+      </div>
+
+      <div class="md:col-span-2 flex items-center justify-between gap-4">
+        <button type="submit" :disabled="submitting" class="px-4 py-2.5 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium hover:bg-[#1b2b43] disabled:opacity-60">
+          Upload Document
+        </button>
+        <span class="text-xs text-[#94A3B8]">Original files are never exposed via public URLs.</span>
+      </div>
+    </form>
+  </section>
+
+  <!-- Search / Filter / Sort Controls -->
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-4">
+    <form method="get" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+      <div class="sm:col-span-2">
+        <label for="id_q" class="block text-xs text-[#94A3B8] mb-1">Search title or filename</label>
+        <input id="id_q" type="text" name="q" value="{{ search_query }}" placeholder="Search documents..." class="w-full rounded-lg bg-[#0B1120] border border-slate-700 px-3 py-2 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#50E3B5]">
+      </div>
+      <div>
+        <label for="id_type" class="block text-xs text-[#94A3B8] mb-1">File type</label>
+        <select id="id_type" name="type" class="w-full rounded-lg bg-[#0B1120] border border-slate-700 px-3 py-2 text-sm text-[#F8FAFC]">
+          <option value="all" {% if file_type == "all" %}selected{% endif %}>All types</option>
+          <option value="pdf" {% if file_type == "pdf" %}selected{% endif %}>PDF</option>
+          <option value="png" {% if file_type == "png" %}selected{% endif %}>PNG</option>
+          <option value="jpeg" {% if file_type == "jpeg" %}selected{% endif %}>JPEG</option>
+        </select>
+      </div>
+      <div class="flex gap-2">
+        <select name="sort" aria-label="Sort documents" class="flex-1 rounded-lg bg-[#0B1120] border border-slate-700 px-3 py-2 text-sm text-[#F8FAFC]">
+          <option value="-created_at" {% if sort_key == "-created_at" %}selected{% endif %}>Newest first</option>
+          <option value="created_at" {% if sort_key == "created_at" %}selected{% endif %}>Oldest first</option>
+          <option value="title" {% if sort_key == "title" %}selected{% endif %}>Title (A-Z)</option>
+          <option value="-size_bytes" {% if sort_key == "-size_bytes" %}selected{% endif %}>Largest first</option>
+        </select>
+        <button type="submit" class="px-3.5 py-2 rounded-lg bg-[#162236] border border-slate-700 text-sm text-[#F8FAFC] hover:border-[#50E3B5]/40">Apply</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- My Documents & Shared With Me -->
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
     <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-      <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Shared with me</h3>
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-semibold text-[#F8FAFC]">My Documents</h3>
+        <span class="text-xs text-[#94A3B8]">{{ owned_page.paginator.count }} total</span>
+      </div>
+      <div class="space-y-3">
+        {% for d in owned_documents %}
+        <div class="rounded-lg border border-slate-800 bg-[#0B1120]/40 p-4 hover:border-slate-700">
+          <div class="flex items-start justify-between gap-3">
+            <a href="{% url 'documents:detail' d.pk %}" class="font-medium text-[#F8FAFC] hover:text-[#50E3B5]">{{ d.title }}</a>
+            <span class="text-[10px] px-2 py-0.5 rounded border border-slate-700 text-[#94A3B8] shrink-0">{{ d.mime_type }}</span>
+          </div>
+          <p class="mt-1 text-xs text-[#94A3B8]">{{ d.original_filename }} · {{ d.size_bytes|filesizeformat }} · {{ d.created_at|date:"Y-m-d H:i" }} UTC</p>
+          <div class="mt-3 flex items-center gap-3 text-xs">
+            <a href="{% url 'documents:detail' d.pk %}" class="text-[#50E3B5] hover:underline">Passport &amp; Details</a>
+            <a href="{% url 'documents:download' d.pk %}" class="text-[#F8FAFC] hover:underline">Download</a>
+            <a href="{% url 'documents:delete' d.pk %}" class="text-[#EF4444] hover:underline">Delete</a>
+          </div>
+        </div>
+        {% empty %}
+        <p class="text-sm text-[#94A3B8]">No matching documents found.</p>
+        {% endfor %}
+      </div>
+
+      {% if owned_page.has_other_pages %}
+      <div class="mt-4 pt-4 border-t border-slate-800 flex items-center justify-between text-xs text-[#94A3B8]">
+        <span>Page {{ owned_page.number }} of {{ owned_page.paginator.num_pages }}</span>
+        <div class="flex gap-2">
+          {% if owned_page.has_previous %}
+          <a href="?page={{ owned_page.previous_page_number }}&q={{ search_query|urlencode }}&type={{ file_type }}&sort={{ sort_key }}" class="px-2.5 py-1 rounded border border-slate-700 text-[#F8FAFC]">Previous</a>
+          {% endif %}
+          {% if owned_page.has_next %}
+          <a href="?page={{ owned_page.next_page_number }}&q={{ search_query|urlencode }}&type={{ file_type }}&sort={{ sort_key }}" class="px-2.5 py-1 rounded border border-slate-700 text-[#F8FAFC]">Next</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Shared With Me</h3>
       <div class="space-y-3">
         {% for d in shared_documents %}
         <a href="{% url 'documents:detail' d.pk %}" class="block rounded-lg border border-slate-800 bg-[#0B1120]/40 p-4 hover:border-slate-700">
-          <div class="flex items-center justify-between gap-3"><p class="font-medium text-[#F8FAFC]">{{ d.title }}</p><span class="text-[10px] px-2 py-0.5 rounded border border-[#50E3B5]/30 text-[#50E3B5]">View only</span></div>
-          <p class="mt-1 text-xs text-[#94A3B8]">Owner: {{ d.owner.email }} · {{ d.created_at|date:"Y-m-d H:i" }} UTC</p>
+          <div class="flex items-center justify-between gap-3">
+            <p class="font-medium text-[#F8FAFC]">{{ d.title }}</p>
+            <span class="text-[10px] px-2 py-0.5 rounded border border-[#50E3B5]/30 text-[#50E3B5]">Shared</span>
+          </div>
+          <p class="mt-1 text-xs text-[#94A3B8]">Owner: {{ d.owner.email }} · {{ d.size_bytes|filesizeformat }} · {{ d.created_at|date:"Y-m-d H:i" }} UTC</p>
         </a>
         {% empty %}
         <p class="text-sm text-[#94A3B8]">No active shares.</p>

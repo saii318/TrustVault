@@ -298,7 +298,11 @@ def test_postgres_document_audit_counts_access_control_and_user_deletion():
     outsider = user_model.objects.create_user(email="outsider_pg@trustvault.io", password="StrongPassword!123")
     admin = user_model.objects.create_superuser(email="admin_pg@trustvault.io", password="StrongPassword!123")
 
-    pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
+    import pymupdf
+
+    pdf_doc = pymupdf.open()
+    pdf_doc.new_page().insert_text((72, 72), "PG Board Memo")
+    pdf_bytes = pdf_doc.tobytes()
     before_count = AuditEvent.objects.count()
     doc = create_document(
         request=None,

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Delete Document{% endblock %}
+{% block header_title %}Confirm Document Deletion{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#EF4444]">Delete "{{ document.title }}"?</h2>
+  <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+    This will immediately revoke all active access grants, remove the stored file from private storage, and block all future access to this document URL. Historical audit ledger entries will be preserved.
+  </p>
+
+  <form method="post" action="{% url 'documents:delete' document.pk %}" class="mt-6 flex items-center gap-3">
+    {% csrf_token %}
+    <button type="submit" class="px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/40 text-[#EF4444] text-sm font-medium hover:bg-red-500/20">
+      Confirm Delete
+    </button>
+    <a href="{% url 'documents:detail' document.pk %}" class="px-4 py-2.5 rounded-lg bg-[#0B1120] border border-slate-700 text-[#F8FAFC] text-sm font-medium">
+      Cancel
+    </a>
+  </form>
+</div>
+{% endblock %}
