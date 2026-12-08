@@ -68,34 +68,71 @@
   </section>
 
   <!-- Preview Section -->
-  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-    <div class="flex items-center justify-between mb-4">
-      <h3 class="text-base font-semibold text-[#F8FAFC]">Server-rendered watermarked preview</h3>
-      <span class="text-xs text-[#94A3B8]">View-only recipients never receive original bytes</span>
+  <section
+    class="rounded-xl bg-[#111827] border border-slate-800 p-6"
+    x-data="docViewer"
+    data-total-pages="{{ total_pages }}"
+    data-page-base-url="{% url 'documents:page' document.pk 0 %}"
+  >
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+      <div>
+        <h3 class="text-base font-semibold text-[#F8FAFC]">Server-rendered watermarked preview</h3>
+        <p class="text-xs text-[#94A3B8] mt-0.5">View-only recipients never receive original bytes. Note: screenshots, photographs, or manual transcription cannot be prevented by a browser.</p>
+      </div>
+      {% if total_pages > 0 %}
+      <div class="flex items-center gap-2 text-xs">
+        <button type="button" @click="prevPage" :disabled="currentPage <= 1" class="px-2.5 py-1.5 rounded bg-[#0B1120] border border-slate-700 text-[#F8FAFC] disabled:opacity-40">Prev</button>
+        <span x-text="pageLabel" class="px-2 text-[#94A3B8]">Page 1 of {{ total_pages }}</span>
+        <button type="button" @click="nextPage" :disabled="currentPage >= totalPages" class="px-2.5 py-1.5 rounded bg-[#0B1120] border border-slate-700 text-[#F8FAFC] disabled:opacity-40">Next</button>
+        <button type="button" @click="zoomOut" :disabled="zoom <= 75" class="px-2 py-1.5 rounded bg-[#0B1120] border border-slate-700 text-[#94A3B8] disabled:opacity-40">-</button>
+        <span x-text="zoomLabel" class="px-1 text-[#50E3B5]">100%</span>
+        <button type="button" @click="zoomIn" :disabled="zoom >= 150" class="px-2 py-1.5 rounded bg-[#0B1120] border border-slate-700 text-[#94A3B8] disabled:opacity-40">+</button>
+      </div>
+      {% endif %}
     </div>
-    {% if document.page_count > 0 %}
-      <div class="space-y-4">
-        {% for page_num in page_range %}
-          <div class="border border-slate-800 rounded-lg overflow-hidden bg-[#0B1120]">
-            <div class="px-3 py-2 text-xs text-[#94A3B8] border-b border-slate-800">Page {{ page_num }}</div>
-            <img src="{% url 'documents:page' document.pk page_num %}" alt="Watermarked page {{ page_num }}" class="w-full h-auto block" loading="lazy">
-          </div>
-        {% endfor %}
+    {% if total_pages > 0 %}
+      <div x-show="errorMsg" x-cloak class="mb-3 rounded-lg bg-red-500/10 border border-red-500/30 p-3 text-sm text-[#EF4444]" x-text="errorMsg"></div>
+      <div class="border border-slate-800 rounded-lg overflow-auto bg-[#0B1120] p-2">
+        <img
+          :src="pageUrl"
+          :style="imageStyle"
+          @load="onImageLoad"
+          @error="onImageError"
+          alt="Watermarked document preview"
+          class="mx-auto h-auto block"
+        >
       </div>
     {% else %}
-      <p class="text-sm text-[#94A3B8]">Watermarked preview is reserved for PDF documents. Original file remains privately stored and access-controlled.</p>
+      <p class="text-sm text-[#94A3B8]">Preview unavailable for this file.</p>
     {% endif %}
   </section>
 
   {% if can_manage %}
-  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-    <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Access Permissions (Owner / Admin)</h3>
-    <form method="post" action="{% url 'documents:grant_create' document.pk %}" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6" x-data="shareForm">
+    <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Share Access (Owner / Admin)</h3>
+    <form method="post" action="{% url 'documents:grant_create' document.pk %}" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
       {% csrf_token %}
-      <div><label class="block text-sm text-[#94A3B8] mb-1">Recipient email</label>{{ grant_form.grantee_email }}</div>
-      <div><label class="block text-sm text-[#94A3B8] mb-1">Permission</label>{{ grant_form.permission }}</div>
-      <div><label class="block text-sm text-[#94A3B8] mb-1">Expires at (optional)</label>{{ grant_form.expires_at }}</div>
-      <div><button class="w-full px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">Save Grant</button></div>
+      <div class="md:col-span-4">
+        <label for="id_grantee_email" class="block text-sm text-[#94A3B8] mb-1.5">Recipient email</label>
+        {{ grant_form.grantee_email }}
+      </div>
+      <div class="md:col-span-3">
+        <label for="id_permission" class="block text-sm text-[#94A3B8] mb-1.5">Permission</label>
+        {{ grant_form.permission }}
+      </div>
+      <div class="md:col-span-3">
+        <label for="id_expiry_preset" class="block text-sm text-[#94A3B8] mb-1.5">Expiration</label>
+        {{ grant_form.expiry_preset }}
+      </div>
+      <div class="md:col-span-2">
+        <button type="submit" class="w-full px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium hover:bg-[#1b2b43] transition-colors">
+          Save Grant
+        </button>
+      </div>
+      <div class="md:col-span-4" x-show="isCustom" x-cloak>
+        <label for="id_expires_at" class="block text-sm text-[#94A3B8] mb-1.5">Custom UTC expiration</label>
+        {{ grant_form.expires_at }}
+      </div>
     </form>
     <div class="mt-5 overflow-x-auto">
       <table class="w-full text-sm">

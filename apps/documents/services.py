@@ -5,8 +5,11 @@ import hmac
 import io
 import os
 import re
+import tempfile
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -266,13 +269,26 @@ def prepare_document_download(*, request, pk) -> tuple[Document, object | None, 
     )
 
     try:
-        actual_hash = sha256_for_filefield(doc.file)
+        spooled = tempfile.SpooledTemporaryFile(max_size=5 * 1024 * 1024)
+        hasher = __import__("hashlib").sha256()
+        with doc.file.open("rb") as src:
+            for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                hasher.update(chunk)
+                spooled.write(chunk)
+        actual_hash = hasher.hexdigest()
         matched = hmac.compare_digest(actual_hash, doc.sha256_hash)
     except Exception:
         actual_hash = ""
         matched = False
+        try:
+            spooled.close()
+        except Exception:
+            pass
+        spooled = None
 
-    if not matched:
+    if not matched or spooled is None:
+        if spooled is not None:
+            spooled.close()
         doc.last_verified_at = timezone.now()
         doc.last_integrity_ok = False
         doc.save(update_fields=["last_verified_at", "last_integrity_ok", "updated_at"])
@@ -287,6 +303,7 @@ def prepare_document_download(*, request, pk) -> tuple[Document, object | None, 
         )
         return doc, None, False
 
+    spooled.seek(0)
     record_audit_event(
         actor=request.user,
         action="document.download_initiated",
@@ -296,8 +313,7 @@ def prepare_document_download(*, request, pk) -> tuple[Document, object | None, 
         request=request,
         metadata={"filename": doc.original_filename, "mime_type": doc.mime_type, "size_bytes": doc.size_bytes},
     )
-    fh = doc.file.open("rb")
-    return doc, fh, True
+    return doc, spooled, True
 
 
 @transaction.atomic
@@ -341,16 +357,56 @@ def create_access_grant(*, request, document: Document, grantee_email: str, perm
     decision = can_manage_document(request.user, document)
     _require(decision, actor=request.user, request=request, action="grant.create_denied", target_type="document", target_id=str(document.pk))
 
+    if document.is_deleted:
+        raise ValidationError("Cannot share a deleted document.")
+
+    rl_key = f"tv:share_rl:{request.user.pk}"
+    count = cache.get(rl_key, 0)
+    if count >= 20:
+        raise ValidationError("Sharing rate limit exceeded. Please wait before creating more grants.")
+    cache.set(rl_key, count + 1, timeout=300)
+
     email = (grantee_email or "").strip().lower()
     if not email:
         raise ValidationError("Recipient email is required.")
-    if expires_at and expires_at <= timezone.now():
-        raise ValidationError("Expiry must be in the future.")
+    if email == (document.owner.email or "").strip().lower():
+        raise ValidationError("You cannot share a document with yourself.")
+    if permission not in AccessGrant.Permission.values:
+        raise ValidationError("Invalid permission level.")
+    if expires_at is not None:
+        if timezone.is_naive(expires_at):
+            expires_at = timezone.make_aware(expires_at, timezone.get_current_timezone())
+        if expires_at <= timezone.now():
+            raise ValidationError("Expiry must be in the future.")
+
+    User = get_user_model()
+    recipient = User.objects.filter(email__iexact=email, is_active=True).first()
+    recipient_verified = bool(
+        recipient
+        and (
+            not recipient.emailaddress_set.exists()
+            or recipient.emailaddress_set.filter(verified=True).exists()
+        )
+    )
+    if not recipient or not recipient_verified:
+        record_audit_event(
+            actor=request.user,
+            action="grant.create_rejected",
+            target_type="document",
+            target_id=str(document.id),
+            outcome="denied",
+            request=request,
+            metadata={"reason": "recipient_ineligible"},
+        )
+        raise ValidationError(
+            "Unable to grant access to this recipient. Ensure the recipient has an active, verified TrustVault account."
+        )
 
     existing = AccessGrant.objects.filter(document=document, grantee_email__iexact=email, revoked_at__isnull=True).first()
     if existing:
-        fields = ["permission"]
+        fields = ["permission", "grantee_user"]
         existing.permission = permission
+        existing.grantee_user = recipient
         if expires_at:
             existing.expires_at = expires_at
             fields.append("expires_at")
@@ -362,6 +418,7 @@ def create_access_grant(*, request, document: Document, grantee_email: str, perm
             document=document,
             granted_by=request.user,
             grantee_email=email,
+            grantee_user=recipient,
             permission=permission,
             expires_at=expires_at,
         )
@@ -402,40 +459,62 @@ def revoke_access_grant(*, request, grant: AccessGrant, reason: str = "") -> Acc
 
 
 def render_watermarked_page_png(*, document: Document, page_number: int, viewer_label: str) -> bytes:
-    """Render a PDF page to PNG with a visible watermark. Originals are never served."""
-    if document.mime_type not in ALLOWED_PREVIEW_MIME_TYPES:
-        raise ValidationError("Preview is only supported for PDF documents.")
+    """Render a verified PDF page or image as a watermarked PNG. Originals are never served."""
+    if document.is_deleted:
+        raise ValidationError("Document is unavailable.")
+    if document.mime_type not in {"application/pdf", "image/png", "image/jpeg"}:
+        raise ValidationError("Preview is not supported for this file type.")
     if page_number < 1:
         raise ValidationError("Invalid page number.")
 
-    import pymupdf
+    import hashlib
     from PIL import Image, ImageDraw, ImageFont
 
     with document.file.open("rb") as fh:
         data = fh.read()
-    with pymupdf.open(stream=data, filetype="pdf") as pdf:
-        if page_number > pdf.page_count:
+
+    if not hmac.compare_digest(hashlib.sha256(data).hexdigest(), document.sha256_hash):
+        raise ValidationError("Document integrity check failed; preview blocked.")
+
+    if document.mime_type == "application/pdf":
+        import pymupdf
+
+        with pymupdf.open(stream=data, filetype="pdf") as pdf:
+            if page_number > pdf.page_count:
+                raise ValidationError("Page not found.")
+            page = pdf.load_page(page_number - 1)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(1.75, 1.75), alpha=False)
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples).convert("RGBA")
+    else:
+        if page_number != 1:
             raise ValidationError("Page not found.")
-        page = pdf.load_page(page_number - 1)
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
-        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples).convert("RGBA")
+        original_max_pixels = Image.MAX_IMAGE_PIXELS
+        Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+        try:
+            with Image.open(io.BytesIO(data)) as raw_img:
+                img = raw_img.convert("RGBA")
+                img.thumbnail((2400, 2400))
+        finally:
+            Image.MAX_IMAGE_PIXELS = original_max_pixels
 
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    stamp = f"TRUSTVAULT CONFIDENTIAL  {viewer_label}  {timezone.now().strftime('%Y-%m-%d %H:%M UTC')}"
+    short_id = str(document.id)[:8]
+    stamp = f"TRUSTVAULT CONFIDENTIAL | {viewer_label} | {timezone.now().strftime('%Y-%m-%d %H:%M UTC')} | {short_id}"
     try:
         font = ImageFont.load_default()
     except Exception:
         font = None
 
-    step = 280
+    step = 260
     for y in range(-img.size[1], img.size[1] * 2, step):
         for x in range(-img.size[0], img.size[0] * 2, step):
-            draw.text((x, y), stamp, fill=(239, 68, 68, 55), font=font)
+            draw.text((x + 1, y + 1), stamp, fill=(11, 17, 32, 85), font=font)
+            draw.text((x, y), stamp, fill=(239, 68, 68, 105), font=font)
 
     footer_h = 36
-    draw.rectangle([(0, img.size[1] - footer_h), (img.size[0], img.size[1])], fill=(11, 17, 32, 150))
-    draw.text((14, img.size[1] - footer_h + 10), stamp[:140], fill=(248, 250, 252, 220), font=font)
+    draw.rectangle([(0, img.size[1] - footer_h), (img.size[0], img.size[1])], fill=(11, 17, 32, 165))
+    draw.text((14, img.size[1] - footer_h + 10), stamp[:140], fill=(248, 250, 252, 230), font=font)
 
     combined = Image.alpha_composite(img, overlay).convert("RGB")
     out = io.BytesIO()

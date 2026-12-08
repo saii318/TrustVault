@@ -15,7 +15,7 @@ TrustVault is a zero-trust confidential document-sharing platform built with Dja
 - Tailwind CSS v4 CLI pipeline and locally bundled `htmx.org`, `@alpinejs/csp` (no `'unsafe-eval'` in CSP), and `chart.js` assets, plus local SVG favicon.
 - Responsive cybersecurity SaaS base template, login/signup pages, and protected routes verified via HTTP probe against PostgreSQL.
 - Verified test suites: **20/20** isolated SQLite tests + **7/7** PostgreSQL security integration tests on `trustvault_test_db` (**27 passed, 0 failed**).
-- Full Phase 3 Confidential Document Vault: PDF/PNG/JPEG upload validation (PyMuPDF + Pillow, 20 MB limit), randomized UUID private storage (+ private S3-compatible support), SHA-256 integrity verification, Security Passport, authenticated download (`VIEW_ONLY` blocked), `POST`-only deletion, search/filter/sort/pagination, and real Security Dashboard with Chart.js. *(Verified: **27/27** SQLite + **7/7** PostgreSQL tests = **34 passed, 0 failed**; `documents.0003` applied to `trustvault_db`.)*
+- Full Phase 3 & 4 Confidential Document Vault & Secure Sharing: PDF/PNG/JPEG upload validation (PyMuPDF + Pillow, 20 MB limit), randomized UUID private storage (+ private S3-compatible support), SHA-256 integrity verification, Security Passport, watermarked PDF/PNG/JPEG viewer (`docViewer` pagination + zoom), verified-recipient sharing (`view_only` vs `download`, `1h`/`24h`/`7d`/custom expiry), immediate revocation, `POST`-only deletion, and real Security Dashboard with Chart.js. *(Verified: **30/30** SQLite + **7/7** PostgreSQL tests = **37 passed, 0 failed**; zero pending migrations.)*
 
 ### Planned Features (Phase 2+)
 - Google Sign-In UI & full Allauth authentication flows

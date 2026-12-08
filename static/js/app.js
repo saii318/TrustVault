@@ -86,6 +86,71 @@ document.addEventListener("alpine:init", () => {
         : "border-slate-700 bg-[#0B1120]/60";
     },
   }));
+
+  Alpine.data("docViewer", () => ({
+    currentPage: 1,
+    totalPages: 1,
+    zoom: 100,
+    loading: false,
+    errorMsg: "",
+    baseUrl: "",
+    init() {
+      const el = this.$el;
+      this.totalPages = parseInt(el.dataset.totalPages || "1", 10) || 1;
+      this.baseUrl = el.dataset.pageBaseUrl || "";
+    },
+    prevPage() {
+      if (this.currentPage > 1) {
+        this.currentPage -= 1;
+        this.loading = true;
+        this.errorMsg = "";
+      }
+    },
+    nextPage() {
+      if (this.currentPage < this.totalPages) {
+        this.currentPage += 1;
+        this.loading = true;
+        this.errorMsg = "";
+      }
+    },
+    zoomIn() {
+      if (this.zoom < 150) {
+        this.zoom += 25;
+      }
+    },
+    zoomOut() {
+      if (this.zoom > 75) {
+        this.zoom -= 25;
+      }
+    },
+    pageUrl() {
+      return this.baseUrl.replace("/0/", "/" + this.currentPage + "/");
+    },
+    pageLabel() {
+      return "Page " + this.currentPage + " of " + this.totalPages;
+    },
+    zoomLabel() {
+      return this.zoom + "%";
+    },
+    imageStyle() {
+      return "width: " + this.zoom + "%;";
+    },
+    onImageLoad() {
+      this.loading = false;
+      this.errorMsg = "";
+    },
+    onImageError() {
+      this.loading = false;
+      this.errorMsg = "Unable to load page. Your access may have been revoked or expired.";
+    },
+  }));
+
+  Alpine.data("shareForm", () => ({
+    preset: "never",
+    isCustom() {
+      return this.preset === "custom";
+    },
+  }));
 });
 
 document.addEventListener("DOMContentLoaded", () => {

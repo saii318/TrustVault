@@ -203,6 +203,45 @@ def test_postgres_audit_privileges_and_immutability():
 @pytest.mark.postgres
 @pytest.mark.skipif(not RUN_PG_TESTS, reason=PG_SKIP_REASON)
 @pytest.mark.django_db
+def test_postgres_grant_revocation_rollback_on_audit_failure(monkeypatch):
+    """Verify PostgreSQL transaction rolls back grant revocation if audit append fails."""
+    _assert_isolated_pg_test_db(connection.settings_dict["NAME"])
+    User = get_user_model()
+    owner = User.objects.create_user(email="pg_grant_owner@trustvault.io", password="ZeroTrust#Pass2026!")
+    viewer = User.objects.create_user(email="pg_grant_viewer@trustvault.io", password="ZeroTrust#Pass2026!")
+
+    import pymupdf
+
+    pdf_doc = pymupdf.open()
+    pdf_doc.new_page().insert_text((72, 72), "PG Grant Test")
+    doc = create_document(
+        request=None,
+        owner=owner,
+        title="PG Grant Doc",
+        classification="confidential",
+        uploaded_file=SimpleUploadedFile("pg_g.pdf", pdf_doc.tobytes(), content_type="application/pdf"),
+    )
+
+    owner_req = RequestFactory().post("/")
+    owner_req.user = owner
+    grant = create_access_grant(request=owner_req, document=doc, grantee_email=viewer.email)
+
+    from apps.documents import services as doc_services
+
+    def _fail_audit(*args, **kwargs):
+        raise RuntimeError("Simulated PostgreSQL audit failure")
+
+    monkeypatch.setattr(doc_services, "record_audit_event", _fail_audit)
+    with pytest.raises(RuntimeError):
+        revoke_access_grant(request=owner_req, grant=grant)
+
+    grant.refresh_from_db()
+    assert grant.revoked_at is None
+
+
+@pytest.mark.postgres
+@pytest.mark.skipif(not RUN_PG_TESTS, reason=PG_SKIP_REASON)
+@pytest.mark.django_db
 def test_postgres_auth_lifecycle_audit_chain():
     """Verify registration, verification, login, and logout emit 1 audit event each on PostgreSQL."""
     import re
@@ -239,6 +278,45 @@ def test_postgres_auth_lifecycle_audit_chain():
 
     ok, errors = verify_audit_chain()
     assert ok is True, errors
+
+
+@pytest.mark.postgres
+@pytest.mark.skipif(not RUN_PG_TESTS, reason=PG_SKIP_REASON)
+@pytest.mark.django_db
+def test_postgres_grant_revocation_rollback_on_audit_failure(monkeypatch):
+    """Verify PostgreSQL transaction rolls back grant revocation if audit append fails."""
+    _assert_isolated_pg_test_db(connection.settings_dict["NAME"])
+    User = get_user_model()
+    owner = User.objects.create_user(email="pg_grant_owner@trustvault.io", password="ZeroTrust#Pass2026!")
+    viewer = User.objects.create_user(email="pg_grant_viewer@trustvault.io", password="ZeroTrust#Pass2026!")
+
+    import pymupdf
+
+    pdf_doc = pymupdf.open()
+    pdf_doc.new_page().insert_text((72, 72), "PG Grant Test")
+    doc = create_document(
+        request=None,
+        owner=owner,
+        title="PG Grant Doc",
+        classification="confidential",
+        uploaded_file=SimpleUploadedFile("pg_g.pdf", pdf_doc.tobytes(), content_type="application/pdf"),
+    )
+
+    owner_req = RequestFactory().post("/")
+    owner_req.user = owner
+    grant = create_access_grant(request=owner_req, document=doc, grantee_email=viewer.email)
+
+    from apps.documents import services as doc_services
+
+    def _fail_audit(*args, **kwargs):
+        raise RuntimeError("Simulated PostgreSQL audit failure")
+
+    monkeypatch.setattr(doc_services, "record_audit_event", _fail_audit)
+    with pytest.raises(RuntimeError):
+        revoke_access_grant(request=owner_req, grant=grant)
+
+    grant.refresh_from_db()
+    assert grant.revoked_at is None
 
     with connection.cursor() as cur:
         with pytest.raises(Exception):
@@ -359,6 +437,45 @@ def test_postgres_document_audit_counts_access_control_and_user_deletion():
 @pytest.mark.postgres
 @pytest.mark.skipif(not RUN_PG_TESTS, reason=PG_SKIP_REASON)
 @pytest.mark.django_db
+def test_postgres_grant_revocation_rollback_on_audit_failure(monkeypatch):
+    """Verify PostgreSQL transaction rolls back grant revocation if audit append fails."""
+    _assert_isolated_pg_test_db(connection.settings_dict["NAME"])
+    User = get_user_model()
+    owner = User.objects.create_user(email="pg_grant_owner@trustvault.io", password="ZeroTrust#Pass2026!")
+    viewer = User.objects.create_user(email="pg_grant_viewer@trustvault.io", password="ZeroTrust#Pass2026!")
+
+    import pymupdf
+
+    pdf_doc = pymupdf.open()
+    pdf_doc.new_page().insert_text((72, 72), "PG Grant Test")
+    doc = create_document(
+        request=None,
+        owner=owner,
+        title="PG Grant Doc",
+        classification="confidential",
+        uploaded_file=SimpleUploadedFile("pg_g.pdf", pdf_doc.tobytes(), content_type="application/pdf"),
+    )
+
+    owner_req = RequestFactory().post("/")
+    owner_req.user = owner
+    grant = create_access_grant(request=owner_req, document=doc, grantee_email=viewer.email)
+
+    from apps.documents import services as doc_services
+
+    def _fail_audit(*args, **kwargs):
+        raise RuntimeError("Simulated PostgreSQL audit failure")
+
+    monkeypatch.setattr(doc_services, "record_audit_event", _fail_audit)
+    with pytest.raises(RuntimeError):
+        revoke_access_grant(request=owner_req, grant=grant)
+
+    grant.refresh_from_db()
+    assert grant.revoked_at is None
+
+
+@pytest.mark.postgres
+@pytest.mark.skipif(not RUN_PG_TESTS, reason=PG_SKIP_REASON)
+@pytest.mark.django_db
 def test_postgres_auth_lifecycle_audit_chain():
     """Verify registration, verification, login, and logout emit 1 audit event each on PostgreSQL."""
     import re
@@ -395,3 +512,42 @@ def test_postgres_auth_lifecycle_audit_chain():
 
     ok, errors = verify_audit_chain()
     assert ok is True, errors
+
+
+@pytest.mark.postgres
+@pytest.mark.skipif(not RUN_PG_TESTS, reason=PG_SKIP_REASON)
+@pytest.mark.django_db
+def test_postgres_grant_revocation_rollback_on_audit_failure(monkeypatch):
+    """Verify PostgreSQL transaction rolls back grant revocation if audit append fails."""
+    _assert_isolated_pg_test_db(connection.settings_dict["NAME"])
+    User = get_user_model()
+    owner = User.objects.create_user(email="pg_grant_owner@trustvault.io", password="ZeroTrust#Pass2026!")
+    viewer = User.objects.create_user(email="pg_grant_viewer@trustvault.io", password="ZeroTrust#Pass2026!")
+
+    import pymupdf
+
+    pdf_doc = pymupdf.open()
+    pdf_doc.new_page().insert_text((72, 72), "PG Grant Test")
+    doc = create_document(
+        request=None,
+        owner=owner,
+        title="PG Grant Doc",
+        classification="confidential",
+        uploaded_file=SimpleUploadedFile("pg_g.pdf", pdf_doc.tobytes(), content_type="application/pdf"),
+    )
+
+    owner_req = RequestFactory().post("/")
+    owner_req.user = owner
+    grant = create_access_grant(request=owner_req, document=doc, grantee_email=viewer.email)
+
+    from apps.documents import services as doc_services
+
+    def _fail_audit(*args, **kwargs):
+        raise RuntimeError("Simulated PostgreSQL audit failure")
+
+    monkeypatch.setattr(doc_services, "record_audit_event", _fail_audit)
+    with pytest.raises(RuntimeError):
+        revoke_access_grant(request=owner_req, grant=grant)
+
+    grant.refresh_from_db()
+    assert grant.revoked_at is None

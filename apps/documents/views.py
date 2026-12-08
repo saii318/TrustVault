@@ -1,6 +1,7 @@
 """Views for confidential document vault."""
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import models
@@ -120,6 +121,7 @@ def document_detail_view(request, pk):
         request=request,
         metadata={"title": doc.title},
     )
+    total_pages = doc.page_count if doc.mime_type == "application/pdf" else 1
     return render(
         request,
         "documents/detail.html",
@@ -129,7 +131,8 @@ def document_detail_view(request, pk):
             "grant_form": grant_form,
             "can_manage": can_manage,
             "can_download": can_download,
-            "page_range": range(1, (doc.page_count or 0) + 1),
+            "total_pages": total_pages,
+            "page_range": range(1, total_pages + 1),
         },
     )
 
@@ -145,6 +148,7 @@ def document_download_view(request, pk):
     resp = FileResponse(fh, as_attachment=True, filename=doc.original_filename, content_type=doc.mime_type)
     resp["X-Content-Type-Options"] = "nosniff"
     resp["Cache-Control"] = "private, no-store, max-age=0"
+    resp["Accept-Ranges"] = "none"
     return resp
 
 
@@ -176,6 +180,11 @@ def document_delete_view(request, pk):
 @require_GET
 def document_preview_page_view(request, pk, page: int):
     doc = get_document_for_view_or_404(request=request, pk=pk)
+    rl_key = f"tv:render_rl:{request.user.pk}"
+    count = cache.get(rl_key, 0)
+    if count >= 120:
+        return HttpResponse("Preview rate limit exceeded.", status=429)
+    cache.set(rl_key, count + 1, timeout=60)
     try:
         png = render_watermarked_page_png(
             document=doc,

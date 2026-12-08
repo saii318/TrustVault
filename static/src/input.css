@@ -28,6 +28,41 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  select,
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="datetime-local"],
+  textarea {
+    color-scheme: dark;
+    background-color: #111827;
+    color: #F8FAFC;
+    border-color: #334155;
+  }
+
+  select:focus,
+  input:focus,
+  textarea:focus {
+    border-color: #50E3B5;
+    outline: none;
+  }
+
+  select option,
+  select optgroup {
+    background-color: #1E293B;
+    color: #F8FAFC;
+  }
+
+  select option:checked {
+    background-color: #134E4A;
+    color: #50E3B5;
+  }
+
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.85);
+    cursor: pointer;
+  }
+
   [x-cloak] {
     display: none !important;
   }
