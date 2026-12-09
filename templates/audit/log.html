@@ -7,14 +7,22 @@
     <div class="flex items-center justify-between gap-4">
       <div>
         <h2 class="text-base font-semibold text-[#F8FAFC]">{{ scope_label|default:"Append-only audit chain" }}</h2>
-        <p class="text-sm text-[#94A3B8] mt-1">Server-recorded security events with SHA-256 hash chaining.</p>
+        <p class="text-sm text-[#94A3B8] mt-1">Server-recorded security events with SHA-256 hash chaining. Full-chain verification detects runtime tampering, not a compromised DB superuser without external anchors.</p>
+        {% if is_admin and verification %}
+        <p class="text-xs text-[#94A3B8] mt-2">
+          Checked {{ verification.records_checked }} record(s) at {{ verification.verified_at|date:"Y-m-d H:i:s" }} UTC
+          {% if verification.head_hash %} · Head: <span class="font-mono text-[#F8FAFC]">{{ verification.head_hash|slice:":16" }}…</span>{% endif %}
+        </p>
+        {% endif %}
       </div>
-      <div class="text-sm">
-        {% if is_admin %}
-          {% if chain_valid %}
-          <span class="px-3 py-1 rounded-full bg-emerald-500/10 text-[#50E3B5] border border-[#50E3B5]/30">Full chain verified</span>
+      <div class="text-sm shrink-0">
+        {% if is_admin and verification %}
+          {% if verification.status == "valid" %}
+          <span class="px-3 py-1 rounded-full bg-emerald-500/10 text-[#50E3B5] border border-[#50E3B5]/30">Valid</span>
+          {% elif verification.status == "incomplete" %}
+          <span class="px-3 py-1 rounded-full bg-amber-500/10 text-[#F59E0B] border border-amber-500/30">Incomplete</span>
           {% else %}
-          <span class="px-3 py-1 rounded-full bg-red-500/10 text-[#EF4444] border border-red-500/30">Chain issue detected</span>
+          <span class="px-3 py-1 rounded-full bg-red-500/10 text-[#EF4444] border border-red-500/30">Invalid</span>
           {% endif %}
         {% else %}
           <span class="px-3 py-1 rounded-full bg-[#162236] text-[#94A3B8] border border-slate-700">Owner view</span>

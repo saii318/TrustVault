@@ -1,43 +1,87 @@
-﻿{% extends "base.html" %}
-{% block title %}Foundation{% endblock %}
-{% block header_title %}{{ page_title }}{% endblock %}
+{% extends "base.html" %}
+{% block title %}Zero-Trust Confidential Document Security{% endblock %}
 {% block content %}
-<div class="space-y-6">
-  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-      <div class="space-y-2 max-w-2xl">
-        <p class="text-xs font-semibold uppercase tracking-wider text-[#50E3B5]">{{ phase_label }}</p>
-        <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#F8FAFC]">Zero-Trust Confidential Document Sharing</h2>
-        <p class="text-sm sm:text-base text-[#94A3B8] leading-relaxed">Every Access Verified. Every Action Accounted For. TrustVault protects confidential PDFs with server-side authorization, private storage, watermarked previews, immediate revocation, and a tamper-evident audit trail.</p>
-        <div class="pt-2 flex gap-3">
-          <a href="{% url 'account_login' %}" class="px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">Sign in</a>
-          <a href="{% url 'account_signup' %}" class="px-4 py-2 rounded-lg border border-slate-700 text-[#F8FAFC] text-sm font-medium">Create account</a>
+<div class="space-y-12">
+  <!-- Hero Section -->
+  <section class="rounded-2xl bg-[#111827] border border-slate-800 p-8 sm:p-12">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <div class="lg:col-span-8 space-y-5">
+        <p class="text-xs font-semibold uppercase tracking-widest text-[#50E3B5]">
+          NEXT-GENERATION DOCUMENT SECURITY
+        </p>
+        <h1 class="text-3xl sm:text-5xl font-semibold tracking-tight text-[#F8FAFC] leading-tight">
+          Your Documents. Your Control.
+        </h1>
+        <p class="text-base sm:text-lg font-medium text-[#50E3B5]">
+          Every Access Verified. Every Action Accounted For.
+        </p>
+        <p class="text-sm sm:text-base text-[#94A3B8] max-w-2xl leading-relaxed">
+          TrustVault protects confidential PDF, PNG, and JPEG files with fail-closed server-side authorization,
+          private storage, personalized watermarked viewing, instant access revocation, and a hash-chained Trust Ledger.
+        </p>
+        <div class="pt-2 flex flex-wrap gap-3">
+          <a href="{% url 'account_signup' %}" class="px-5 py-2.5 rounded-lg bg-[#162236] border border-[#50E3B5]/50 text-[#50E3B5] text-sm font-medium hover:bg-[#1b2b43] transition-colors">
+            Get Started
+          </a>
+          <a href="{% url 'account_login' %}" class="px-5 py-2.5 rounded-lg bg-[#0B1120] border border-slate-700 text-[#F8FAFC] text-sm font-medium hover:border-[#50E3B5]/40 transition-colors">
+            Sign in
+          </a>
         </div>
       </div>
-      <div class="shrink-0 rounded-lg bg-[#162236] border border-slate-700/80 px-4 py-3">
-        <p class="text-xs uppercase tracking-wider text-[#94A3B8]">Security Posture</p>
-        <p class="mt-1 text-sm font-semibold text-[#50E3B5]">Fail-Closed Access Control</p>
-        <p class="mt-0.5 text-xs text-[#94A3B8]">Server-side enforcement</p>
+
+      <div class="lg:col-span-4 flex justify-center">
+        <div class="relative flex items-center justify-center h-52 w-52 rounded-2xl bg-[#0B1120] border border-slate-800">
+          <svg class="h-28 w-28 text-[#50E3B5]" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M32 6L52 14.5V29C52 43.2 43.4 55.6 32 60C20.6 55.6 12 43.2 12 29V14.5L32 6Z" fill="#162236" />
+            <rect x="24" y="29" width="16" height="13" rx="2.5" fill="#0B1120" stroke="#50E3B5" stroke-width="2" />
+            <path stroke-linecap="round" d="M27 29V24.5C27 21.7 29.2 19.5 32 19.5C34.8 19.5 37 21.7 37 24.5V29" />
+            <circle cx="32" cy="35.5" r="1.5" fill="#50E3B5" />
+          </svg>
+        </div>
       </div>
     </div>
   </section>
-  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-      <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Implemented protections</h3>
-      <ul class="space-y-3 text-sm text-[#94A3B8]">
-        <li>Private PDF storage (no public media URL exposure) with SHA-256 integrity hash.</li>
-        <li>Server-side access grants, owner/admin-only sharing, and immediate revocation.</li>
-        <li>Watermarked server-rendered page previews for view-only access.</li>
-        <li>Append-only audit events with SHA-256 hash-chain verification.</li>
-      </ul>
+
+  <!-- Feature Grid -->
+  <section class="space-y-6">
+    <div>
+      <h2 class="text-xl font-semibold text-[#F8FAFC]">Security Architecture by Default</h2>
+      <p class="text-sm text-[#94A3B8] mt-1">Zero-trust protections enforced on every request.</p>
     </div>
-    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-      <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Operational notes</h3>
-      <ul class="space-y-3 text-sm text-[#94A3B8]">
-        <li>Use PostgreSQL roles for least-privilege runtime access.</li>
-        <li>Apply migrations before using vault/audit features.</li>
-        <li>Production hardening should enforce DB-level immutability triggers for the audit table.</li>
-      </ul>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+        <h3 class="text-sm font-semibold text-[#F8FAFC]">Zero-Trust Access Control</h3>
+        <p class="mt-2 text-xs text-[#94A3B8] leading-relaxed">Every metadata, preview, and download request evaluates server-side ownership and active grant policies.</p>
+      </div>
+      <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+        <h3 class="text-sm font-semibold text-[#F8FAFC]">Private Document Storage</h3>
+        <p class="mt-2 text-xs text-[#94A3B8] leading-relaxed">PDF, PNG, and JPEG files are stored under randomized UUID keys outside public URLs with SHA-256 verification.</p>
+      </div>
+      <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+        <h3 class="text-sm font-semibold text-[#F8FAFC]">Instant Access Revocation</h3>
+        <p class="mt-2 text-xs text-[#94A3B8] leading-relaxed">Revoking a recipient immediately invalidates all future metadata, rendered-page, and download requests.</p>
+      </div>
+      <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+        <h3 class="text-sm font-semibold text-[#F8FAFC]">Personalized Watermarked Viewing</h3>
+        <p class="mt-2 text-xs text-[#94A3B8] leading-relaxed">View-only recipients receive server-rasterized pages stamped with viewer identity and UTC timestamp.</p>
+      </div>
+      <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+        <h3 class="text-sm font-semibold text-[#F8FAFC]">Tamper-Evident Trust Ledger</h3>
+        <p class="mt-2 text-xs text-[#94A3B8] leading-relaxed">Append-only PostgreSQL audit logging with SHA-256 hash chaining and advisory-locked sequencing.</p>
+      </div>
+      <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+        <h3 class="text-sm font-semibold text-[#F8FAFC]">Live Access Map</h3>
+        <p class="mt-2 text-xs text-[#94A3B8] leading-relaxed">Interactive owner-scoped relationship map showing active, expired, and revoked document shares.</p>
+      </div>
+      <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+        <h3 class="text-sm font-semibold text-[#F8FAFC]">Intelligent Threat Monitor</h3>
+        <p class="mt-2 text-xs text-[#94A3B8] leading-relaxed">Deterministic rule-based alerts for repeated denied access, download probing, and integrity failures.</p>
+      </div>
+      <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
+        <h3 class="text-sm font-semibold text-[#F8FAFC]">Emergency Lockdown</h3>
+        <p class="mt-2 text-xs text-[#94A3B8] leading-relaxed">Single-action atomic revocation of all active outgoing grants across your owned documents.</p>
+      </div>
     </div>
   </section>
 </div>

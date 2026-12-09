@@ -1,30 +1,74 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}Threat Monitor{% endblock %}
 {% block header_title %}{{ page_title }}{% endblock %}
 {% block content %}
 <div class="space-y-6">
   <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-    <h2 class="text-base font-semibold text-[#F8FAFC]">Threat Monitor</h2>
-    <p class="text-sm text-[#94A3B8] mt-1">Recent denied/failed security-sensitive events.</p>
-    <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
-      {% for row in by_day %}
-      <div class="rounded-lg bg-[#0B1120] border border-slate-800 p-2 text-center">
-        <div class="text-[10px] text-[#94A3B8]">{{ row.day|date:"m-d" }}</div>
-        <div class="text-lg font-semibold text-[#F59E0B]">{{ row.count }}</div>
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <h2 class="text-base font-semibold text-[#F8FAFC]">Rule-Based Security Threat Monitor</h2>
+        <p class="text-sm text-[#94A3B8] mt-1">
+          Deterministic threshold alerts from real audit records. Heuristic signals highlight suspicious activity for review and do not automatically block users or prove malicious intent.
+        </p>
+      </div>
+      <form method="get" class="flex flex-wrap gap-2 items-center">
+        <select name="severity" aria-label="Filter by severity" class="rounded-lg bg-[#111827] border border-[#334155] px-3 py-2 text-sm text-[#F8FAFC]">
+          <option value="all" {% if severity_filter == "all" %}selected{% endif %}>All severities</option>
+          <option value="critical" {% if severity_filter == "critical" %}selected{% endif %}>Critical</option>
+          <option value="high" {% if severity_filter == "high" %}selected{% endif %}>High</option>
+          <option value="medium" {% if severity_filter == "medium" %}selected{% endif %}>Medium</option>
+          <option value="low" {% if severity_filter == "low" %}selected{% endif %}>Low</option>
+        </select>
+        <select name="category" aria-label="Filter by category" class="rounded-lg bg-[#111827] border border-[#334155] px-3 py-2 text-sm text-[#F8FAFC]">
+          <option value="all" {% if category_filter == "all" %}selected{% endif %}>All categories</option>
+          {% for cat in categories %}
+          <option value="{{ cat }}" {% if category_filter == cat %}selected{% endif %}>{{ cat }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="px-3.5 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">Apply</button>
+      </form>
+    </div>
+
+    <div class="mt-5 space-y-3">
+      {% for a in alerts %}
+      <div class="rounded-lg border p-4 bg-[#0B1120]/60 {% if a.severity == 'Critical' %}border-red-500/50{% elif a.severity == 'High' %}border-amber-500/40{% else %}border-slate-800{% endif %}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="text-xs font-semibold px-2 py-0.5 rounded {% if a.severity == 'Critical' %}bg-red-500/15 text-[#EF4444]{% elif a.severity == 'High' %}bg-amber-500/15 text-[#F59E0B]{% elif a.severity == 'Medium' %}bg-sky-500/15 text-sky-300{% else %}bg-slate-700 text-[#94A3B8]{% endif %}">
+              {{ a.severity }}
+            </span>
+            <h3 class="text-sm font-semibold text-[#F8FAFC]">{{ a.category }}</h3>
+          </div>
+          <span class="text-xs text-[#94A3B8]">{{ a.event_count }} event(s) · {{ a.detected_at|date:"Y-m-d H:i:s" }} UTC</span>
+        </div>
+        <p class="text-sm text-[#94A3B8] mt-2">{{ a.reason }}</p>
+        <p class="text-xs text-[#94A3B8] mt-1">Actor: <span class="text-[#F8FAFC]">{{ a.actor_label }}</span> · Document: <span class="font-mono text-[#F8FAFC]">{{ a.document_id }}</span></p>
+        <p class="text-xs text-[#50E3B5] mt-1.5">Recommended action: {{ a.recommendation }}</p>
       </div>
       {% empty %}
-      <p class="text-sm text-[#94A3B8]">No denied events in last 14 days.</p>
+      <div class="rounded-lg bg-[#0B1120] border border-slate-800 p-4 text-sm text-[#94A3B8]">
+        No threat alerts triggered for your authorized scope.
+      </div>
       {% endfor %}
     </div>
   </section>
+
   <section class="rounded-xl bg-[#111827] border border-slate-800 p-6 overflow-x-auto">
+    <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Recent Denied &amp; Error Events</h3>
     <table class="w-full text-sm">
-      <thead class="text-left text-[#94A3B8] border-b border-slate-800"><tr><th class="py-2 pr-3">Time</th><th class="py-2 pr-3">Actor</th><th class="py-2 pr-3">Action</th><th class="py-2 pr-3">Target</th><th class="py-2">IP</th></tr></thead>
+      <thead class="text-left text-[#94A3B8] border-b border-slate-800">
+        <tr><th class="py-2 pr-3">Time</th><th class="py-2 pr-3">Actor</th><th class="py-2 pr-3">Action</th><th class="py-2">Target</th></tr>
+      </thead>
       <tbody>
       {% for e in events %}
-      <tr class="border-b border-slate-800/70"><td class="py-2 pr-3 text-[#94A3B8]">{{ e.created_at|date:"Y-m-d H:i:s" }}</td><td class="py-2 pr-3">{{ e.actor_email|default:"-" }}</td><td class="py-2 pr-3 text-[#F59E0B]">{{ e.action }}</td><td class="py-2 pr-3 text-[#94A3B8]">{{ e.target_type }} {{ e.target_id }}</td><td class="py-2 text-[#94A3B8]">{{ e.ip_address|default:"-" }}</td></tr>
+      <tr class="border-b border-slate-800/70">
+        <td class="py-2 pr-3 text-[#94A3B8]">{{ e.created_at|date:"Y-m-d H:i:s" }}</td>
+        <td class="py-2 pr-3 text-[#F8FAFC]">{{ e.actor_email|default:"-" }}</td>
+        <td class="py-2 pr-3 text-[#F59E0B]">{{ e.action }}</td>
+        <td class="py-2 text-[#94A3B8]">{{ e.target_type }} {{ e.target_id }}</td>
+      </tr>
       {% empty %}
-      <tr><td class="py-3 text-[#94A3B8]" colspan="5">No threat events.</td></tr>
+      <tr><td class="py-3 text-[#94A3B8]" colspan="4">No denied or error events recorded.</td></tr>
       {% endfor %}
       </tbody>
     </table>

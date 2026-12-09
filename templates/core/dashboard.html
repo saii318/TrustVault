@@ -15,6 +15,7 @@
     <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
       <p class="text-xs text-[#94A3B8] uppercase tracking-wider">Active Grants</p>
       <p class="mt-2 text-2xl font-semibold text-[#50E3B5]">{{ active_grant_count }}</p>
+      <p class="mt-1 text-[11px] text-[#94A3B8]">{{ revoked_grant_count }} revoked · {{ expired_grant_count }} expired</p>
     </div>
     <div class="rounded-xl bg-[#111827] border border-slate-800 p-5">
       <p class="text-xs text-[#94A3B8] uppercase tracking-wider">Shared With Me</p>
@@ -32,19 +33,29 @@
   </section>
 
   <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <div class="lg:col-span-2 rounded-xl bg-[#111827] border border-slate-800 p-6">
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <h2 class="text-sm font-semibold text-[#F8FAFC] mb-3">7-Day Upload Activity</h2>
+      <div class="h-44"><canvas id="uploadActivityChart"></canvas></div>
+      <p id="upload-empty-state" class="hidden h-44 flex items-center justify-center text-sm text-[#94A3B8]">No uploads in the last 7 days</p>
+    </div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <h2 class="text-sm font-semibold text-[#F8FAFC] mb-3">Success vs Denied (7d)</h2>
+      <div class="h-44"><canvas id="accessOutcomeChart"></canvas></div>
+    </div>
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+      <h2 class="text-sm font-semibold text-[#F8FAFC] mb-3">Outgoing Grant Distribution</h2>
+      <div class="h-44"><canvas id="grantDistributionChart"></canvas></div>
+      <p id="grant-empty-state" class="hidden h-44 flex items-center justify-center text-sm text-[#94A3B8]">No outgoing grants yet</p>
+    </div>
+  </section>
+  {{ chart_data|json_script:"dashboard-chart-data" }}
+
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="text-base font-semibold text-[#F8FAFC]">Upload Activity (Last 7 Days)</h2>
+        <h2 class="text-base font-semibold text-[#F8FAFC]">Recent Uploads</h2>
         <a href="{% url 'documents:vault' %}" class="text-sm text-[#50E3B5] hover:underline">Open Vault</a>
       </div>
-      <div class="h-48">
-        <canvas id="uploadActivityChart"></canvas>
-      </div>
-      {{ chart_data|json_script:"dashboard-chart-data" }}
-    </div>
-
-    <div class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-      <h2 class="text-base font-semibold text-[#F8FAFC] mb-4">Recent Uploads</h2>
       <div class="space-y-3">
         {% for d in recent_uploads %}
         <a href="{% url 'documents:detail' d.pk %}" class="block rounded-lg border border-slate-800 bg-[#0B1120]/40 p-3 hover:border-slate-700">
@@ -56,14 +67,12 @@
         {% endfor %}
       </div>
     </div>
-  </section>
 
-  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-    <div class="flex items-center justify-between mb-4">
-      <h2 class="text-base font-semibold text-[#F8FAFC]">Recent Security Activity</h2>
-      <a href="{% url 'audit:ledger' %}" class="text-sm text-[#50E3B5] hover:underline">View Audit Ledger</a>
-    </div>
-    <div class="overflow-x-auto">
+    <div class="lg:col-span-2 rounded-xl bg-[#111827] border border-slate-800 p-6 overflow-x-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-semibold text-[#F8FAFC]">Recent Security Activity</h2>
+        <a href="{% url 'audit:ledger' %}" class="text-sm text-[#50E3B5] hover:underline">View Audit Ledger</a>
+      </div>
       <table class="w-full text-sm">
         <thead class="text-left text-[#94A3B8] border-b border-slate-800">
           <tr><th class="py-2 pr-4">Time (UTC)</th><th class="py-2 pr-4">Action</th><th class="py-2 pr-4">Target</th><th class="py-2">Outcome</th></tr>

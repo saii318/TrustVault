@@ -1,21 +1,102 @@
-﻿{% extends "base.html" %}
-{% block title %}Access Map{% endblock %}
+{% extends "base.html" %}
+{% block title %}Live Access Map{% endblock %}
 {% block header_title %}{{ page_title }}{% endblock %}
 {% block content %}
 <div class="space-y-6">
+  <!-- Filters & Legend -->
   <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
-    <h2 class="text-base font-semibold text-[#F8FAFC]">Live Access Map</h2>
-    <p class="text-sm text-[#94A3B8] mt-1">Recent access activity for documents you own (event log view).</p>
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <h2 class="text-base font-semibold text-[#F8FAFC]">Owner-Scoped Live Access Map</h2>
+        <p class="text-sm text-[#94A3B8] mt-1">Interactive relationship graph of your owned documents and authorized grants.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-4 text-xs text-[#94A3B8]">
+        <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#50E3B5]"></span>Active</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#F59E0B]"></span>Expired</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#EF4444]"></span>Revoked (dashed)</span>
+      </div>
+    </div>
+
+    <form method="get" class="mt-5 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+      <div>
+        <label for="id_doc" class="block text-xs text-[#94A3B8] mb-1">Document</label>
+        <select id="id_doc" name="document" class="w-full rounded-lg bg-[#111827] border border-[#334155] px-3 py-2 text-sm text-[#F8FAFC]">
+          <option value="">All owned documents</option>
+          {% for d in documents %}
+          <option value="{{ d.id }}" {% if filters.document == d.id %}selected{% endif %}>{{ d.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="id_rec" class="block text-xs text-[#94A3B8] mb-1">Recipient email</label>
+        <input id="id_rec" type="text" name="recipient" value="{{ filters.recipient }}" placeholder="Filter recipient..." class="w-full rounded-lg bg-[#111827] border border-[#334155] px-3 py-2 text-sm text-[#F8FAFC]">
+      </div>
+      <div>
+        <label for="id_perm" class="block text-xs text-[#94A3B8] mb-1">Permission</label>
+        <select id="id_perm" name="permission" class="w-full rounded-lg bg-[#111827] border border-[#334155] px-3 py-2 text-sm text-[#F8FAFC]">
+          <option value="all" {% if filters.permission == "all" %}selected{% endif %}>All permissions</option>
+          <option value="view_only" {% if filters.permission == "view_only" %}selected{% endif %}>View only</option>
+          <option value="download" {% if filters.permission == "download" %}selected{% endif %}>View &amp; Download</option>
+        </select>
+      </div>
+      <div>
+        <label for="id_status" class="block text-xs text-[#94A3B8] mb-1">Status</label>
+        <select id="id_status" name="status" class="w-full rounded-lg bg-[#111827] border border-[#334155] px-3 py-2 text-sm text-[#F8FAFC]">
+          <option value="all" {% if filters.status == "all" %}selected{% endif %}>All statuses</option>
+          <option value="active" {% if filters.status == "active" %}selected{% endif %}>Active</option>
+          <option value="expired" {% if filters.status == "expired" %}selected{% endif %}>Expired</option>
+          <option value="revoked" {% if filters.status == "revoked" %}selected{% endif %}>Revoked</option>
+        </select>
+      </div>
+      <div>
+        <button type="submit" class="w-full px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">Filter Map</button>
+      </div>
+    </form>
   </section>
+
+  <!-- SVG Graph Visualization -->
+  <section class="rounded-xl bg-[#111827] border border-slate-800 p-6">
+    {% if grants %}
+    <div class="overflow-x-auto">
+      <svg id="access-map-svg" class="w-full min-w-[680px]" height="360" role="img" aria-label="Document ownership and access relationship map"></svg>
+    </div>
+    {{ map_payload|json_script:"access-map-data" }}
+    {% else %}
+    <p class="text-sm text-[#94A3B8]">No access grants match the selected filters. Share a document from the Confidential Vault to visualize relationships.</p>
+    {% endif %}
+  </section>
+
+  <!-- Accessible Table Alternative -->
   <section class="rounded-xl bg-[#111827] border border-slate-800 p-6 overflow-x-auto">
+    <h3 class="text-base font-semibold text-[#F8FAFC] mb-4">Grant Relationships Table</h3>
     <table class="w-full text-sm">
-      <thead class="text-left text-[#94A3B8] border-b border-slate-800"><tr><th class="py-2 pr-3">Time</th><th class="py-2 pr-3">Actor</th><th class="py-2 pr-3">Action</th><th class="py-2 pr-3">Document</th><th class="py-2">Outcome</th></tr></thead>
+      <thead class="text-left text-[#94A3B8] border-b border-slate-800">
+        <tr>
+          <th class="py-2 pr-3">Document</th>
+          <th class="py-2 pr-3">Recipient</th>
+          <th class="py-2 pr-3">Permission</th>
+          <th class="py-2 pr-3">Status</th>
+          <th class="py-2">Expiration</th>
+        </tr>
+      </thead>
       <tbody>
-      {% for e in events %}
-      <tr class="border-b border-slate-800/70"><td class="py-2 pr-3 text-[#94A3B8]">{{ e.created_at|date:"Y-m-d H:i:s" }}</td><td class="py-2 pr-3">{{ e.actor_email|default:"-" }}</td><td class="py-2 pr-3">{{ e.action }}</td><td class="py-2 pr-3 font-mono text-xs text-[#94A3B8]">{{ e.target_id }}</td><td class="py-2">{{ e.outcome }}</td></tr>
-      {% empty %}
-      <tr><td class="py-3 text-[#94A3B8]" colspan="5">No access events yet.</td></tr>
-      {% endfor %}
+        {% for g in grants %}
+        <tr class="border-b border-slate-800/70">
+          <td class="py-2 pr-3 text-[#F8FAFC] font-medium">
+            <a href="{% url 'documents:detail' g.document_id %}" class="hover:text-[#50E3B5]">{{ g.document_title }}</a>
+          </td>
+          <td class="py-2 pr-3 text-[#F8FAFC]">{{ g.recipient_email }}</td>
+          <td class="py-2 pr-3 text-[#94A3B8]">{{ g.permission_label }}</td>
+          <td class="py-2 pr-3">
+            <span class="text-xs px-2 py-0.5 rounded {% if g.status == 'active' %}bg-emerald-500/10 text-[#50E3B5]{% elif g.status == 'revoked' %}bg-red-500/10 text-[#EF4444]{% else %}bg-amber-500/10 text-[#F59E0B]{% endif %}">
+              {{ g.status }}
+            </span>
+          </td>
+          <td class="py-2 text-[#94A3B8]">{{ g.expires_at }}</td>
+        </tr>
+        {% empty %}
+        <tr><td class="py-3 text-[#94A3B8]" colspan="5">No grants to display.</td></tr>
+        {% endfor %}
       </tbody>
     </table>
   </section>

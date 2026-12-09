@@ -1,13 +1,62 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}Emergency Lockdown{% endblock %}
 {% block header_title %}Emergency Lockdown{% endblock %}
 {% block content %}
-<div class="max-w-xl rounded-xl bg-[#111827] border border-red-900/40 p-6">
-  <h2 class="text-lg font-semibold text-[#F8FAFC]">Emergency Lockdown</h2>
-  <p class="text-sm text-[#94A3B8] mt-2">This immediately disables your account access until an administrator restores it. Use only if you suspect compromise.</p>
-  <form method="post" class="mt-5">
-    {% csrf_token %}
-    <button class="px-4 py-2 rounded-lg border border-red-500/40 text-[#EF4444] hover:bg-red-500/10">Enable lockdown now</button>
-  </form>
+<div class="max-w-2xl space-y-6">
+  <section class="rounded-xl bg-[#111827] border border-red-900/50 p-6 sm:p-8">
+    <p class="text-xs font-semibold uppercase tracking-wider text-[#EF4444]">Bulk Outgoing Grant Revocation</p>
+    <h2 class="text-xl font-semibold text-[#F8FAFC] mt-1">Emergency Lockdown</h2>
+    <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+      Immediately revokes all currently active outgoing access grants across documents you own. Your own documents remain intact and accessible to you, incoming shares from other owners are untouched, and historical audit/grant records are preserved.
+    </p>
+    <p class="text-xs text-[#F59E0B] mt-2">
+      Note: Emergency Lockdown is a bulk revocation operation (not an account freeze). Previously downloaded or viewed bytes cannot be remotely recalled.
+    </p>
+
+    <div class="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="rounded-lg bg-[#0B1120] border border-slate-800 p-4">
+        <p class="text-xs text-[#94A3B8]">Affected Documents</p>
+        <p class="mt-1 text-2xl font-semibold text-[#F8FAFC]">{{ affected_documents }}</p>
+      </div>
+      <div class="rounded-lg bg-[#0B1120] border border-slate-800 p-4">
+        <p class="text-xs text-[#94A3B8]">Active Outgoing Grants</p>
+        <p class="mt-1 text-2xl font-semibold text-[#EF4444]">{{ active_outgoing_grants }}</p>
+      </div>
+      <div class="rounded-lg bg-[#0B1120] border border-slate-800 p-4">
+        <p class="text-xs text-[#94A3B8]">Unique Recipients</p>
+        <p class="mt-1 text-2xl font-semibold text-[#F8FAFC]">{{ unique_recipients }}</p>
+      </div>
+    </div>
+
+    {% if active_outgoing_grants > 0 %}
+    <form method="post" action="{% url 'core:emergency_lockdown' %}" class="mt-6 space-y-4">
+      {% csrf_token %}
+      <div>
+        <label for="id_confirmation" class="block text-sm font-medium text-[#94A3B8] mb-1.5">
+          Type <span class="font-mono text-[#EF4444]">LOCKDOWN</span> to confirm bulk revocation
+        </label>
+        <input
+          id="id_confirmation"
+          type="text"
+          name="confirmation"
+          required
+          autocomplete="off"
+          placeholder="LOCKDOWN"
+          class="w-full rounded-lg bg-[#0B1120] border border-red-900/50 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#EF4444]"
+        >
+      </div>
+      <button
+        type="submit"
+        class="px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/40 text-[#EF4444] text-sm font-medium hover:bg-red-500/20 transition-colors"
+      >
+        Revoke All Active Outgoing Grants
+      </button>
+    </form>
+    {% else %}
+    <div class="mt-6 rounded-lg bg-[#0B1120] border border-slate-800 p-4 text-sm text-[#94A3B8]">
+      There are currently no active outgoing grants on your owned documents.
+    </div>
+    {% endif %}
+  </section>
 </div>
 {% endblock %}

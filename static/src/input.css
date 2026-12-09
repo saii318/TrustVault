@@ -21,11 +21,22 @@
     color-scheme: dark;
   }
 
+  html[data-theme="light"] {
+    background-color: #F1F5F9;
+    color: #0F172A;
+    color-scheme: light;
+  }
+
   body {
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background-color: #0B1120;
     color: #F8FAFC;
     -webkit-font-smoothing: antialiased;
+  }
+
+  html[data-theme="light"] body {
+    background-color: #F1F5F9;
+    color: #0F172A;
   }
 
   select,
@@ -40,10 +51,29 @@
     border-color: #334155;
   }
 
+  html[data-theme="light"] select,
+  html[data-theme="light"] input[type="text"],
+  html[data-theme="light"] input[type="email"],
+  html[data-theme="light"] input[type="password"],
+  html[data-theme="light"] input[type="datetime-local"],
+  html[data-theme="light"] textarea {
+    color-scheme: light;
+    background-color: #FFFFFF;
+    color: #0F172A;
+    border-color: #CBD5E1;
+  }
+
   select:focus,
   input:focus,
   textarea:focus {
     border-color: #50E3B5;
+    outline: none;
+  }
+
+  html[data-theme="light"] select:focus,
+  html[data-theme="light"] input:focus,
+  html[data-theme="light"] textarea:focus {
+    border-color: #0F766E;
     outline: none;
   }
 
@@ -53,9 +83,20 @@
     color: #F8FAFC;
   }
 
+  html[data-theme="light"] select option,
+  html[data-theme="light"] select optgroup {
+    background-color: #FFFFFF;
+    color: #0F172A;
+  }
+
   select option:checked {
     background-color: #134E4A;
     color: #50E3B5;
+  }
+
+  html[data-theme="light"] select option:checked {
+    background-color: #CCFBF1;
+    color: #0F766E;
   }
 
   input[type="datetime-local"]::-webkit-calendar-picker-indicator {
@@ -63,7 +104,61 @@
     cursor: pointer;
   }
 
+  html[data-theme="light"] input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    filter: none;
+  }
+
   [x-cloak] {
     display: none !important;
   }
+}
+
+/* Light theme surface, text, border & accent mappings */
+html[data-theme="light"] .bg-\[\#0B1120\],
+html[data-theme="light"] .bg-\[\#0B1120\]\/40,
+html[data-theme="light"] .bg-\[\#0B1120\]\/60 {
+  background-color: #F1F5F9 !important;
+}
+
+html[data-theme="light"] .bg-\[\#111827\],
+html[data-theme="light"] .bg-\[\#111827\]\/90,
+html[data-theme="light"] .bg-\[\#111827\]\/60 {
+  background-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] .bg-\[\#162236\],
+html[data-theme="light"] .bg-\[\#162236\]\/60 {
+  background-color: #E2E8F0 !important;
+}
+
+html[data-theme="light"] .text-\[\#F8FAFC\] {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .text-\[\#94A3B8\] {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .text-\[\#50E3B5\] {
+  color: #0F766E !important;
+}
+
+html[data-theme="light"] .border-slate-800,
+html[data-theme="light"] .border-slate-800\/90,
+html[data-theme="light"] .border-slate-800\/70,
+html[data-theme="light"] .border-slate-700,
+html[data-theme="light"] .border-slate-700\/80,
+html[data-theme="light"] .border-slate-700\/70 {
+  border-color: #CBD5E1 !important;
+}
+
+html[data-theme="light"] .border-\[\#50E3B5\]\/40,
+html[data-theme="light"] .border-\[\#50E3B5\]\/35,
+html[data-theme="light"] .border-\[\#50E3B5\]\/30,
+html[data-theme="light"] .border-\[\#50E3B5\]\/50 {
+  border-color: rgba(15, 118, 110, 0.45) !important;
+}
+
+html[data-theme="light"] .bg-\[\#50E3B5\] {
+  background-color: #0F766E !important;
 }

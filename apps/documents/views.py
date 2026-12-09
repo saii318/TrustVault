@@ -10,10 +10,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from apps.audit.models import AuditEvent
 from apps.audit.services import record_audit_event
 from apps.documents.forms import AccessGrantForm, DocumentUploadForm
 from apps.documents.models import AccessGrant, Document
-from apps.documents.policies import can_download_document, can_manage_document
+from apps.documents.policies import _active_grant_for, can_download_document, can_manage_document
 from apps.documents.services import (
     create_access_grant,
     create_document,
@@ -110,7 +111,26 @@ def document_detail_view(request, pk):
     doc = get_document_for_view_or_404(request=request, pk=pk)
     can_manage = can_manage_document(request.user, doc).allowed
     can_download = can_download_document(request.user, doc).allowed
-    grants = doc.access_grants.select_related("granted_by", "revoked_by").order_by("-created_at") if can_manage else []
+
+    if doc.owner_id == request.user.id:
+        viewer_permission = "Owner"
+    elif request.user.is_staff or request.user.is_superuser:
+        viewer_permission = "Administrator"
+    else:
+        grant = _active_grant_for(request.user, doc)
+        viewer_permission = grant.get_permission_display() if grant else "Authorized"
+
+    grants = list(doc.access_grants.select_related("granted_by", "revoked_by").order_by("-created_at")) if can_manage else []
+    active_grant_count = sum(1 for g in grants if g.status == AccessGrant.Status.ACTIVE)
+    expired_grant_count = sum(1 for g in grants if g.status == AccessGrant.Status.EXPIRED)
+    revoked_grant_count = sum(1 for g in grants if g.status == AccessGrant.Status.REVOKED)
+
+    doc_events = (
+        AuditEvent.objects.filter(target_type="document", target_id=str(doc.id))
+        .order_by("-chain_index", "-created_at")[:8]
+        if can_manage
+        else []
+    )
     grant_form = AccessGrantForm() if can_manage else None
     record_audit_event(
         actor=request.user,
@@ -131,6 +151,11 @@ def document_detail_view(request, pk):
             "grant_form": grant_form,
             "can_manage": can_manage,
             "can_download": can_download,
+            "viewer_permission": viewer_permission,
+            "active_grant_count": active_grant_count,
+            "expired_grant_count": expired_grant_count,
+            "revoked_grant_count": revoked_grant_count,
+            "doc_events": doc_events,
             "total_pages": total_pages,
             "page_range": range(1, total_pages + 1),
         },

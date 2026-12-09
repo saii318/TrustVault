@@ -6,12 +6,13 @@ import io
 import os
 import re
 import tempfile
+import uuid
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import models, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -456,6 +457,90 @@ def revoke_access_grant(*, request, grant: AccessGrant, reason: str = "") -> Acc
         metadata={"document_id": str(grant.document_id), "grantee_email": grant.grantee_email, "reason": grant.revoke_reason},
     )
     return grant
+
+
+@transaction.atomic
+def execute_emergency_lockdown(*, request, owner) -> dict:
+    """Atomically revoke all active outgoing grants on `owner`'s owned documents.
+
+    Idempotent: if zero active outgoing grants exist, performs no writes and
+    emits no duplicate state-change audit events.
+    """
+    if not owner or not getattr(owner, "is_authenticated", False):
+        raise PermissionDenied("Authentication required.")
+
+    now = timezone.now()
+    active_grants = list(
+        AccessGrant.objects.select_for_update()
+        .select_related("document")
+        .filter(
+            document__owner=owner,
+            document__is_active=True,
+            document__deleted_at__isnull=True,
+            revoked_at__isnull=True,
+        )
+        .filter(models.Q(expires_at__isnull=True) | models.Q(expires_at__gt=now))
+        .order_by("document_id", "id")
+    )
+
+    if not active_grants:
+        return {
+            "executed": False,
+            "operation_id": None,
+            "revoked_grants": 0,
+            "affected_documents": 0,
+            "unique_recipients": 0,
+        }
+
+    operation_id = str(uuid.uuid4())
+    reason = f"Emergency Lockdown ({operation_id[:8]})"
+    affected_doc_ids = set()
+    recipients = set()
+
+    for grant in active_grants:
+        grant.revoked_at = now
+        grant.revoked_by = owner
+        grant.revoke_reason = reason
+        grant.save(update_fields=["revoked_at", "revoked_by", "revoke_reason"])
+        affected_doc_ids.add(str(grant.document_id))
+        recipients.add(grant.grantee_email)
+        record_audit_event(
+            actor=owner,
+            action="grant.revoked",
+            target_type="access_grant",
+            target_id=str(grant.id),
+            outcome="success",
+            request=request,
+            metadata={
+                "document_id": str(grant.document_id),
+                "grantee_email": grant.grantee_email,
+                "reason": reason,
+                "operation_id": operation_id,
+            },
+        )
+
+    record_audit_event(
+        actor=owner,
+        action="security.emergency_lockdown",
+        target_type="user",
+        target_id=str(owner.pk),
+        outcome="success",
+        request=request,
+        metadata={
+            "operation_id": operation_id,
+            "revoked_grant_count": len(active_grants),
+            "affected_document_count": len(affected_doc_ids),
+            "unique_recipient_count": len(recipients),
+        },
+    )
+
+    return {
+        "executed": True,
+        "operation_id": operation_id,
+        "revoked_grants": len(active_grants),
+        "affected_documents": len(affected_doc_ids),
+        "unique_recipients": len(recipients),
+    }
 
 
 def render_watermarked_page_png(*, document: Document, page_number: int, viewer_label: str) -> bytes:

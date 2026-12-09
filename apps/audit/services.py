@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
@@ -103,18 +105,79 @@ def record_audit_event(
     return event
 
 
-def verify_audit_chain(limit: int | None = None) -> tuple[bool, list[str]]:
-    """Verify hash chain integrity in deterministic chronological order."""
+@dataclass(frozen=True, slots=True)
+class LedgerVerificationResult:
+    status: str  # "valid", "invalid", "incomplete"
+    verified_at: datetime
+    records_checked: int
+    head_hash: str
+    first_error: str | None
+    errors: list[str]
+
+    @property
+    def is_valid(self) -> bool:
+        return self.status == "valid"
+
+
+@transaction.atomic
+def verify_audit_chain_detailed(limit: int | None = None) -> LedgerVerificationResult:
+    """Verify full hash-chain integrity under advisory lock without mutating rows."""
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(%s);", [AUDIT_LEDGER_ADVISORY_LOCK_ID])
+
+    total_count = AuditEvent.objects.count()
     qs = AuditEvent.objects.order_by("chain_index", "created_at", "id")
     if limit is not None:
         qs = qs[:limit]
+
     errors: list[str] = []
     previous_hash = ""
+    expected_index = 1
+    seen_indices: set[int] = set()
+    checked = 0
+    head_hash = ""
+
     for ev in qs.iterator(chunk_size=500):
-        expected = compute_event_hash(previous_hash=ev.previous_hash, event=ev)
+        checked += 1
+        if ev.chain_index is None:
+            errors.append(f"{ev.id}: missing chain_index")
+        else:
+            if ev.chain_index in seen_indices:
+                errors.append(f"{ev.id}: duplicate chain_index {ev.chain_index}")
+            seen_indices.add(ev.chain_index)
+            if ev.chain_index != expected_index:
+                errors.append(f"{ev.id}: chain_index gap/order mismatch (expected {expected_index}, got {ev.chain_index})")
+            expected_index = ev.chain_index + 1
+
         if ev.previous_hash != previous_hash:
             errors.append(f"{ev.id}: previous_hash mismatch")
-        if ev.event_hash != expected:
+
+        expected_hash = compute_event_hash(previous_hash=ev.previous_hash, event=ev)
+        if ev.event_hash != expected_hash:
             errors.append(f"{ev.id}: event_hash mismatch")
+
         previous_hash = ev.event_hash
-    return (len(errors) == 0), errors
+        head_hash = ev.event_hash
+
+    if errors:
+        status = "invalid"
+    elif limit is not None and checked < total_count:
+        status = "incomplete"
+    else:
+        status = "valid"
+
+    return LedgerVerificationResult(
+        status=status,
+        verified_at=timezone.now(),
+        records_checked=checked,
+        head_hash=head_hash,
+        first_error=errors[0] if errors else None,
+        errors=errors,
+    )
+
+
+def verify_audit_chain(limit: int | None = None) -> tuple[bool, list[str]]:
+    """Verify hash chain integrity in deterministic chronological order."""
+    res = verify_audit_chain_detailed(limit=limit)
+    return (res.status == "valid"), res.errors
