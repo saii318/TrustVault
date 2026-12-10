@@ -302,3 +302,52 @@ def test_returning_google_user_does_not_duplicate_user_or_registration_audit():
     assert get_user_model().objects.filter(email="guser@trustvault.io").count() == 1
     assert AuditEvent.objects.filter(actor=user, action="auth.registered").count() == 0
     assert AuditEvent.objects.filter(actor=user, action="auth.google_login_success").count() == 1
+
+
+@pytest.mark.django_db
+def test_google_only_set_password_vs_change_password_templates():
+    """Verify Google-only accounts render branded Set Password while password accounts render Change Password."""
+    User = get_user_model()
+    google_user = User.objects.create_user(email="google-only@trustvault.io", password=None)
+    EmailAddress.objects.create(user=google_user, email=google_user.email, verified=True, primary=True)
+    SocialAccount.objects.create(user=google_user, provider="google", uid="google-uid-setpw")
+
+    client = Client()
+    client.force_login(google_user)
+
+    settings_html = client.get(reverse("accounts:settings")).content.decode("utf-8")
+    assert "Set password" in settings_html
+
+    # Visiting Change Password redirects Google-only user to Set Password
+    redirect_resp = client.get(reverse("account_change_password"), follow=True)
+    assert redirect_resp.status_code == 200
+    set_html = redirect_resp.content.decode("utf-8")
+    assert "Set your account password" in set_html
+    assert "TrustVault" in set_html
+    assert "js/theme.js" in set_html
+    assert "'unsafe-eval'" not in redirect_resp.headers.get("Content-Security-Policy", "")
+
+    # Password account sees Change Password template
+    pw_user = User.objects.create_user(email="pw-user@trustvault.io", password="ZeroTrust#Pass2026!")
+    EmailAddress.objects.create(user=pw_user, email=pw_user.email, verified=True, primary=True)
+    client.force_login(pw_user)
+
+    pw_settings_html = client.get(reverse("accounts:settings")).content.decode("utf-8")
+    assert "Change password" in pw_settings_html
+    change_resp = client.get(reverse("account_change_password"))
+    assert change_resp.status_code == 200
+    change_html = change_resp.content.decode("utf-8")
+    assert "Update your password" in change_html
+    assert "TrustVault" in change_html
+
+    # Reachable Allauth pages render custom TrustVault templates
+    for route, expected_text in (
+        ("account_reset_password", "Forgot your password?"),
+        ("account_email", "Registered email addresses"),
+        ("socialaccount_connections", "Connected external accounts"),
+    ):
+        resp = client.get(reverse(route))
+        assert resp.status_code == 200
+        html = resp.content.decode("utf-8")
+        assert expected_text in html
+        assert "TrustVault" in html

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Continue with {{ provider.name }}{% endblock %}
+{% block header_title %}External Sign-In{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#F8FAFC]">
+    {% if process == "connect" %}Connect {{ provider.name }}{% else %}Sign in with {{ provider.name }}{% endif %}
+  </h2>
+  <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+    {% if process == "connect" %}
+    You are about to link a {{ provider.name }} account to your TrustVault profile.
+    {% else %}
+    You are about to sign in to TrustVault using your {{ provider.name }} account.
+    {% endif %}
+  </p>
+  <form method="post" hx-boost="false" class="mt-6 flex items-center gap-3">
+    {% csrf_token %}
+    <button type="submit" class="flex-1 px-4 py-2.5 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">
+      Continue
+    </button>
+    <a href="{% url 'account_login' %}" class="px-4 py-2.5 rounded-lg bg-[#0B1120] border border-slate-700 text-[#F8FAFC] text-sm">
+      Cancel
+    </a>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Sign Up Closed{% endblock %}
+{% block header_title %}Registration Closed{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#F8FAFC]">Registration is currently closed</h2>
+  <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+    New account sign-ups are temporarily disabled. Please sign in with an existing account.
+  </p>
+  <div class="mt-6">
+    <a href="{% url 'account_login' %}" class="inline-flex items-center px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">
+      Go to Sign in
+    </a>
+  </div>
+</div>
+{% endblock %}

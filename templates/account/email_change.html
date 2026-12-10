@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Email Change Pending{% endblock %}
+{% block header_title %}Email Change{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#F8FAFC]">Email verification sent</h2>
+  <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+    We sent a verification link to your new email address. Confirm it to complete the change.
+  </p>
+  <div class="mt-6">
+    <a href="{% url 'account_email' %}" class="inline-flex items-center px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">
+      Back to email settings
+    </a>
+  </div>
+</div>
+{% endblock %}

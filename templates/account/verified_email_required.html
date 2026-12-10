@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Verify Your Email{% endblock %}
+{% block header_title %}Email Verification Required{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#F8FAFC]">Verify your email address</h2>
+  <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+    Access to confidential documents requires a verified email address. Check your inbox for the verification link or manage your email addresses below.
+  </p>
+  <div class="mt-6 flex flex-wrap items-center gap-3 text-sm">
+    <a href="{% url 'account_email' %}" class="px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] font-medium">
+      Manage email &amp; resend link
+    </a>
+    <a href="{% url 'core:home' %}" class="px-4 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-[#F8FAFC]">
+      Return to dashboard
+    </a>
+  </div>
+</div>
+{% endblock %}

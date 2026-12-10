@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Confirm Access{% endblock %}
+{% block header_title %}Re-authenticate Session{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#F8FAFC]">Confirm your password</h2>
+  <p class="text-sm text-[#94A3B8] mt-1">To protect your account, verify your password before continuing.</p>
+  <form method="post" action="{% url 'account_reauthenticate' %}" class="mt-6 space-y-4">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="rounded-lg bg-red-500/10 border border-red-500/30 p-3 text-sm text-[#EF4444]" role="alert">{{
+      form.non_field_errors }}</div>
+    {% endif %}
+    <div x-data="passwordField">
+      <label for="id_password" class="block text-sm font-medium text-[#94A3B8] mb-1.5">Password</label>
+      <div class="relative">
+        <input id="id_password" type="password" :type="inputType" name="password" autocomplete="current-password"
+          required
+          class="w-full rounded-lg bg-[#0B1120] border border-slate-700 pl-3.5 pr-16 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#50E3B5]">
+        <button type="button" @click="toggle" x-text="toggleLabel"
+          class="absolute inset-y-0 right-2 my-1 px-2.5 rounded text-xs text-[#94A3B8] hover:text-[#F8FAFC]">Show</button>
+      </div>
+      {% if form.password.errors %}<p class="text-xs text-[#EF4444] mt-1">{{ form.password.errors|join:", " }}</p>{%
+      endif %}
+    </div>
+    <button type="submit"
+      class="w-full px-4 py-2.5 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">
+      Confirm
+    </button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Account Inactive{% endblock %}
+{% block header_title %}Account Inactive{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto rounded-xl bg-[#111827] border border-slate-800 p-6 sm:p-8">
+  <h2 class="text-xl font-semibold text-[#EF4444]">This account is inactive</h2>
+  <p class="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+    Your TrustVault account has been deactivated. Contact an administrator if you believe this is an error.
+  </p>
+  <div class="mt-6">
+    <a href="{% url 'core:home' %}" class="inline-flex items-center px-4 py-2 rounded-lg bg-[#162236] border border-[#50E3B5]/40 text-[#50E3B5] text-sm font-medium">
+      Return home
+    </a>
+  </div>
+</div>
+{% endblock %}

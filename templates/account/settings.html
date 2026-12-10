@@ -46,7 +46,7 @@
     <h2 class="text-base font-semibold text-[#F8FAFC]">Security &amp; Linked Providers</h2>
     <div class="flex flex-wrap gap-3 text-sm">
       <a href="{% url 'account_change_password' %}" class="px-3.5 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-[#F8FAFC] hover:border-[#50E3B5]/40">
-        Change password
+        {% if request.user.has_usable_password %}Change password{% else %}Set password{% endif %}
       </a>
       <a href="{% url 'account_email' %}" class="px-3.5 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-[#F8FAFC] hover:border-[#50E3B5]/40">
         Email addresses
