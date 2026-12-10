@@ -1,77 +1,104 @@
-# TrustVault Phase 7 — Manual Production Deployment Guide
+# TrustVault Phase 7 — Production Deployment Guide (Render + Supabase S3 + Upstash Redis)
 
-This guide covers manual production deployment of TrustVault using `config.settings.prod` behind a TLS-terminating reverse proxy (Nginx, Caddy, Render, Railway, or Fly.io).
+This guide covers manual production deployment of TrustVault using `config.settings.prod`, `render.yaml`, and `build.sh` on Render behind TLS termination.
 
-## 1. Required Environment Variables
+## 1. Required Environment Variables (Set in Render Dashboard)
 
-Configure these in your production environment (never commit secrets):
+Never commit secrets to Git or include `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD` in the Render web service runtime environment.
 
-- `DJANGO_SECRET_KEY`: 50+ character cryptographically random secret.
+### Core & Security
+- `PYTHON_VERSION=3.13.15`
 - `DJANGO_SETTINGS_MODULE=config.settings.prod`
-- `DJANGO_ALLOWED_HOSTS`: Comma-separated production hostnames (e.g. `trustvault.example.com`).
-- `DJANGO_CSRF_TRUSTED_ORIGINS`: Comma-separated `https://` origins (e.g. `https://trustvault.example.com`).
-- `DB_NAME`, `DB_HOST`, `DB_PORT`, `DB_SSLMODE=require`
-- `DB_USER` / `DB_PASSWORD`: Restricted runtime role (`trustvault_app`) — **never** superuser or table owner.
-- `MIGRATION_DB_USER` / `MIGRATION_DB_PASSWORD`: Used **only** during release/migration steps, omitted from the running web container if separated.
-- `REDIS_URL`: Shared Redis instance for Django cache and authentication/sharing rate limiting.
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: Google OAuth 2.0 Web Application credentials.
-- `USE_S3_PRIVATE_STORAGE=True`
-- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME`, `AWS_S3_ENDPOINT_URL` (for R2/MinIO/custom S3).
+- `DJANGO_SECRET_KEY`: 50+ character cryptographically random secret
+- `DJANGO_ALLOWED_HOSTS`: e.g. `<your-service>.onrender.com`
+- `DJANGO_CSRF_TRUSTED_ORIGINS`: e.g. `https://<your-service>.onrender.com`
 
-## 2. PostgreSQL Three-Role Setup & Migrations
+### Render PostgreSQL (Least-Privilege Runtime Role)
+- `TRUSTVAULT_DB_ROLE=runtime` (`prod.py` rejects `migrator`)
+- `DB_NAME`: Cloud database name
+- `DB_USER=trustvault_app` (`prod.py` rejects any other user)
+- `DB_PASSWORD`: Runtime role password
+- `DB_HOST`: Cloud PostgreSQL host
+- `DB_PORT=5432`
+- `DB_SSLMODE=require` (`prod.py` allows only `require`, `verify-ca`, or `verify-full`)
 
-1. Provision `trustvault_migrator` (database/table owner) and `trustvault_app` (runtime role with no `SUPERUSER`, `CREATEDB`, or `CREATEROLE`) following `scripts/provision_db.sql` and `docs/database_setup.md`.
-2. Run migrations **only** with the migrator role:
-   ```bash
-   python manage.py migrate --settings=config.settings.prod
-   ```
-3. Apply the explicit least-privilege table grants (`SELECT`, `INSERT` only on `audit_auditevent`; no `UPDATE`/`DELETE`/`TRUNCATE`).
-4. Verify no pending migrations:
-   ```bash
-   python manage.py migrate --check --settings=config.settings.prod
-   ```
+### Upstash Redis (Shared Cache & Rate Limiting)
+- `REDIS_URL`: `rediss://default:<password>@<endpoint>.upstash.io:6379` (`prod.py` requires `REDIS_URL`; no silent fallback to `LocMemCache`)
 
-## 3. Private S3-Compatible Object Storage
+### Supabase Private S3-Compatible Storage
+- `USE_S3_PRIVATE_STORAGE=True` (`prod.py` rejects `False`)
+- `AWS_STORAGE_BUCKET_NAME`: Private Supabase bucket name
+- `AWS_S3_ENDPOINT_URL`: Supabase S3 endpoint (`https://<project-ref>.supabase.co/storage/v1/s3`)
+- `AWS_S3_REGION_NAME`: Bucket region (e.g. `ap-south-1` or `us-east-1`)
+- `AWS_ACCESS_KEY_ID`: Supabase S3 access key ID
+- `AWS_SECRET_ACCESS_KEY`: Supabase S3 secret access key
 
-1. Create a private bucket with **Block All Public Access** enabled and no public bucket policy or ACLs.
-2. TrustVault sets `AWS_DEFAULT_ACL = None` and `AWS_QUERYSTRING_AUTH = False`, and blocks direct storage URL generation (`PrivateDocumentStorage.url()` raises `NotImplementedError`).
-3. Ensure the IAM user/token has only object `GetObject`, `PutObject`, `DeleteObject`, and `HeadObject` on the bucket prefix—never public read or bucket policy modification rights.
+### Production Email Verification (HTTPS API — Brevo or Resend)
+Render free-tier web services should use HTTPS API delivery (`apps.core.email_backends.HttpsTransactionalEmailBackend`) rather than outbound SMTP ports.
+- `ACCOUNT_EMAIL_VERIFICATION=mandatory`
+- `EMAIL_API_PROVIDER=brevo` (free 300/day with a verified single sender email, no custom domain required; set `resend` if using a verified custom domain on Resend)
+- `EMAIL_API_KEY`: Brevo `api-key` or Resend Bearer API key (`prod.py` requires this when verification is `mandatory`)
+- `DEFAULT_FROM_EMAIL`: Verified sender address (e.g. `TrustVault <your-verified-sender@gmail.com>`)
 
-## 4. Google OAuth 2.0 Callback
+### Google OAuth 2.0
+- `GOOGLE_CLIENT_ID`: Google OAuth 2.0 Web Client ID
+- `GOOGLE_CLIENT_SECRET`: Google OAuth 2.0 Web Client Secret
 
-In Google Cloud Console -> APIs & Services -> Credentials -> Authorized redirect URIs, add:
+## 2. Cloud PostgreSQL Verification (Run Locally via Secure Prompt)
 
-```text
-https://<your-production-domain>/accounts/google/login/callback/
+Verify Render PostgreSQL connectivity, SSL encryption, migration status, and `audit_auditevent` privileges as `trustvault_app` without storing or echoing the password:
+
+```powershell
+$pw = Read-Host -AsSecureString "Enter Render trustvault_app password"
+$env:DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($pw))
+$env:DB_HOST = "<render-pg-host>"
+$env:DB_NAME = "<render-pg-db>"
+$env:DB_USER = "trustvault_app"
+$env:DB_SSLMODE = "require"
+.\.venv\Scripts\python.exe -c "import os, psycopg; conn=psycopg.connect(dbname=os.environ['DB_NAME'], user=os.environ['DB_USER'], password=os.environ['DB_PASSWORD'], host=os.environ['DB_HOST'], port=5432, sslmode='require'); cur=conn.cursor(); cur.execute('SELECT current_user, current_database(), ssl_is_used() FROM pg_stat_ssl WHERE pid = pg_backend_pid();'); print('Conn:', cur.fetchone()); cur.execute(\"SELECT privilege_type FROM information_schema.role_table_grants WHERE grantee = current_user AND table_name = 'audit_auditevent';\"); print('Audit privs:', sorted(r[0] for r in cur.fetchall())); conn.close()"
+Remove-Item Env:DB_PASSWORD
 ```
 
-Ensure `https://accounts.google.com` remains permitted in the `Content-Security-Policy` `form-action` directive (already configured in `config/settings/base.py`).
+Expected: `ssl_is_used()` is `True`, and `Audit privs` is `['INSERT', 'SELECT']` (no `UPDATE`, `DELETE`, or `TRUNCATE`).
 
-## 5. Static Assets & Application Server
+## 3. Supabase Private S3 Architecture
 
-> **Pre-Deploy Package & Settings Checklist (Render + Upstash + R2 + Email)**:
-> - Add `gunicorn` and `redis` (required by `RedisCache` when `REDIS_URL` is set for Upstash) to `requirements.txt` before deploying to Render.
-> - `config/settings/base.py` reads `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, and `DB_SSLMODE` (not `DATABASE_URL`). On Render PostgreSQL, provision a restricted runtime role (`trustvault_app`) if supported, or note that Render's default single-role database shares ownership with the connection user.
-> - Configure production SMTP environment/settings (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`) before enforcing `ACCOUNT_EMAIL_VERIFICATION=mandatory` in production.
+- `Document.file` uses `get_private_storage()` (`apps/documents/storage.py`), which instantiates `PrivateS3Storage` when `USE_S3_PRIVATE_STORAGE=True`.
+- `PrivateS3Storage` sets `default_acl = None`, `querystring_auth = False`, `file_overwrite = False`, `location = "private_documents"`, `addressing_style = "path"`, `signature_version = "s3v4"`, and raises `PermissionError` on `.url()`.
+- Keep the Supabase bucket **private** (public access disabled). All uploads remain in Supabase, never Render's ephemeral disk.
 
-1. Build frontend assets and collect static files:
-   ```bash
-   npm ci
-   npm run build
-   python manage.py collectstatic --noinput --settings=config.settings.prod
-   ```
-2. Validate production security checks before starting traffic:
-   ```bash
-   python manage.py check --deploy --settings=config.settings.prod
-   ```
-3. Start Gunicorn behind your HTTPS reverse proxy (which must forward `X-Forwarded-Proto: https`):
-   ```bash
-   gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60
-   ```
+## 4. Render Build, Start & Health Check
+
+- **Build Command**: `bash ./build.sh`
+  ```bash
+  npm ci
+  npm run build
+  pip install --no-cache-dir -r requirements.txt
+  python manage.py collectstatic --noinput --settings=config.settings.prod
+  ```
+- **Start Command** (tuned for Render 512 MB free tier):
+  ```bash
+  gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 60 --max-requests 500 --max-requests-jitter 50
+  ```
+- **Health Check Path**: `/health/`
+- **Migrations**: Never run migrations from the runtime web service. Run schema migrations manually from a trusted workstation using `TRUSTVAULT_DB_ROLE=migrator` and `trustvault_migrator` credentials.
+
+## 5. Google OAuth 2.0 Production Callback
+
+Once Render assigns your live hostname (`https://<your-service>.onrender.com`), add this exact Authorized Redirect URI in **Google Cloud Console -> APIs & Services -> Credentials**:
+
+```text
+https://<your-service>.onrender.com/accounts/google/login/callback/
+```
 
 ## 6. Post-Deploy Smoke Checks
 
-1. `GET /health/` returns `200 OK`.
-2. `http://` redirects to `https://` with HSTS headers present.
-3. Anonymous `/` shows the public landing page without the workspace sidebar; Light/Dark/System theme switcher works without CSP console errors.
-4. Sign in with email/password and Google OAuth, upload a PDF/PNG/JPEG, share View-Only vs Download, verify watermarked rendering, and test immediate revocation + Emergency Lockdown.
+1. `GET /health/` returns `200 OK` over HTTPS with HSTS headers.
+2. Public `/` renders without workspace sidebar; Light/Dark theme switcher (Dark default) works with zero CSP errors.
+3. Verify email registration + HTTPS verification link, Google OAuth sign-in, PDF/PNG/JPEG upload to Supabase, View-Only watermarked preview vs Download, immediate revocation, Emergency Lockdown, and Trust Ledger verification.
+
+## 7. Known Limitations
+
+- **Render Free PostgreSQL Expiration**: Render free-tier PostgreSQL databases expire after 90 days unless upgraded or backed up/re-provisioned.
+- **Render Free-Tier Resources**: Free web services spin down after inactivity (cold start ~30–50s) and have 512 MB RAM, so Gunicorn uses 1 worker / 2 threads with `--max-requests 500`.
+- **Audit-Chain Trust Boundary**: PostgreSQL triggers and least-privilege `trustvault_app` grants prevent tampering by the web runtime, but cannot defend against a compromised database owner (`trustvault_migrator` / superuser).

@@ -127,6 +127,7 @@ DATABASES = {
         "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
         "OPTIONS": {
             "connect_timeout": 10,
+            "sslmode": os.environ.get("DB_SSLMODE", "prefer"),
         },
     }
 }
@@ -280,10 +281,13 @@ MAX_DOCUMENT_UPLOAD_BYTES = int(os.environ.get("MAX_DOCUMENT_UPLOAD_BYTES", str(
 DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_DOCUMENT_UPLOAD_BYTES
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 
-# Production S3-Compatible Private Storage (when USE_S3_PRIVATE_STORAGE=True)
+# Production S3-Compatible Private Storage
 USE_S3_PRIVATE_STORAGE = env_bool("USE_S3_PRIVATE_STORAGE", default=False)
+
 AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME", "")
 AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL", "")
 AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "")
+AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID", "")
+AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

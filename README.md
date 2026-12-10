@@ -2,29 +2,28 @@
 
 **Every Access Verified. Every Action Accounted For.**
 
-TrustVault is a zero-trust confidential document-sharing platform built with Django 5.2 LTS, PostgreSQL, Django Allauth, Tailwind CSS v4, HTMX, Alpine.js, and Chart.js.
+TrustVault is a zero-trust confidential document-sharing platform built with Django 5.2 LTS, PostgreSQL, Django Allauth, Tailwind CSS v4, HTMX, Alpine.js (CSP), Chart.js, PyMuPDF, and Pillow.
 
-## Project Status: Phase 1 (Foundation)
+## Project Status
 
-### Implemented & Verified in Phase 1
-- Modular Django 5.2 LTS project (`config/` + `apps/`) on Python 3.13.
-- Environment-variable-driven settings (`base.py`, `dev.py`, `prod.py`, `test.py`) via `python-dotenv`.
-- Custom `accounts.User` model with UUID primary keys, unique normalized email login, DB-level `Lower(email)` unique constraint, and Argon2 password hashing.
-- Django Allauth configuration for email/password and Google OAuth (`SOCIALACCOUNT_STORE_TOKENS = False`, unsafe automatic account linking disabled, OAuth privilege escalation blocked).
-- Three-role PostgreSQL setup (`postgres`, `trustvault_migrator`, `trustvault_app`) provisioned on `trustvault_db`, all 42 migrations (including `audit` and `documents`) applied as `trustvault_migrator`, and explicit least-privilege runtime grants verified via `pg_catalog` (`audit_auditevent` restricted to `SELECT, INSERT` with immutability triggers).
-- Tailwind CSS v4 CLI pipeline and locally bundled `htmx.org`, `@alpinejs/csp` (no `'unsafe-eval'` in CSP), and `chart.js` assets, plus local SVG favicon.
-- Responsive cybersecurity SaaS base template, login/signup pages, and protected routes verified via HTTP probe against PostgreSQL.
-- Verified test suites: **20/20** isolated SQLite tests + **7/7** PostgreSQL security integration tests on `trustvault_test_db` (**27 passed, 0 failed**).
-- Full Phase 3–6 Security Platform: Confidential Document Vault (PDF/PNG/JPEG, 20 MB, PyMuPDF + Pillow, randomized UUID private storage + S3 support), SHA-256 Security Passport, watermarked viewer (`docViewer`), verified-recipient sharing, immediate revocation, Emergency Lockdown (bulk outgoing-grant revocation), Live Access Map (SVG + table), rule-based Threat Monitor, Trust Ledger full-chain cryptographic verification, 3-chart Security Analytics Dashboard, and CSP-safe Light/Dark appearance modes (defaulting to Dark). *(Verified: **40/40** SQLite + **9/9** PostgreSQL tests = **49 passed, 0 failed**; `check --deploy` `0 silenced`.)*
+- **Phases 1–6**: Implemented and verified (**40/40** SQLite tests + **9/9** PostgreSQL tests on `trustvault_test_db` = **49 passed, 0 failed**; `manage.py check --deploy --settings=config.settings.prod`: 0 issues).
+- **Phase 7 (Production Deployment Ready)**: Configured for Render (`render.yaml`, `build.sh`), Render PostgreSQL (three-role least-privilege separation + SSL), Supabase Private S3 storage (`USE_S3_PRIVATE_STORAGE=True`), Upstash Redis (`REDIS_URL`), SMTP email verification, and Google OAuth.
 
-### Planned Features (Phase 2+)
-- Google Sign-In UI & full Allauth authentication flows
-- Private S3/local document vault with SHA-256 integrity verification
-- Server-rendered, dynamically watermarked document previews (PyMuPDF + Pillow)
-- Immediate access revocation & time-limited access permissions
-- Document Security Passport
-- Append-only, hash-chained Trust Ledger with PostgreSQL immutability triggers
-- Interactive Live Access Map, Emergency Lockdown, and Security Threat Monitor
+## Implemented & Verified Security Architecture (G1–G5)
+
+- **G1 — Centralized Server-Side Authorization**: Every metadata, viewer, page-render, download, sharing, revocation, and ledger endpoint enforces server-side ownership/grant, lifecycle, and email-verification checks.
+- **G2 — Immediate Access Revocation & Emergency Lockdown**: Revoking a grant or triggering `LOCKDOWN` atomically blocks subsequent metadata, rendered-page, and download requests.
+- **G3 — View-Only vs. Download Separation**: View-only recipients receive server-rendered, dynamically watermarked PNG pages (PyMuPDF + Pillow) and are blocked from original file bytes.
+- **G4 — Owner/Admin-Only Management**: Only document owners (or explicitly authorized administrators) can share, revoke, lock down, or delete documents.
+- **G5 — Tamper-Evident Trust Ledger**: Single-`INSERT`, SHA-256 hash-chained `audit_auditevent` serialized via PostgreSQL `pg_advisory_xact_lock`, protected by immutability triggers and `SELECT`/`INSERT`-only runtime grants for `trustvault_app`.
+- **Additional Features**: Email/password + Argon2 + Google OAuth (no unsafe auto-linking), Private Local/Supabase S3 storage (`PermissionError` on `.url()`), Document Security Passport, Live Access Map (SVG + table), rule-based Threat Monitor, 3-chart Security Analytics Dashboard, and Light/Dark appearance modes (Dark default).
+
+## Documentation
+
+- [docs/database_setup.md](docs/database_setup.md) — Three-role PostgreSQL provisioning (`postgres`, `trustvault_migrator`, `trustvault_app`).
+- [docs/production_deployment.md](docs/production_deployment.md) — Render, Supabase S3, Upstash Redis, SMTP email, and Google OAuth deployment guide.
+- [THREATS.md](THREATS.md) — Threat model and verified security controls.
+- [PROMPTS.md](PROMPTS.md) — Genuine engineering decisions, AI defect corrections, and verification log.
 
 ## Local Setup
 
@@ -34,9 +33,12 @@ TrustVault is a zero-trust confidential document-sharing platform built with Dja
    ```powershell
    npm.cmd run build
    ```
-4. Run Phase 1 foundation tests (isolated SQLite test profile):
+4. Run tests:
    ```powershell
-   .\.venv\Scripts\python.exe -m pytest -v
-   .\.venv\Scripts\python.exe manage.py check --settings=config.settings.test
+   .\.venv\Scripts\python.exe -m pytest -m "not postgres" -v
+   $env:RUN_POSTGRES_TESTS="1"; $env:PG_TEST_DB_NAME="trustvault_test_db"; .\.venv\Scripts\python.exe -m pytest -m postgres --ds=config.settings.pg_test --reuse-db -v
    ```
-5. *(After Phase 1 review & DB provisioning)* Run migrations using `TRUSTVAULT_DB_ROLE=migrator` and start the dev server.
+5. Run migrations as `TRUSTVAULT_DB_ROLE=migrator`, then start the dev server as `runtime`:
+   ```powershell
+   .\.venv\Scripts\python.exe manage.py runserver --settings=config.settings.dev
+   ```
